@@ -17,3 +17,28 @@ jobs:
           bin="$(find .build -path '*LetItCook.app/Contents/MacOS/letitcook' | head -1)"
           test -n "$bin"
           ! strings "$bin" | grep -E '^__(probe|post|snapshot|sound|lidscript|touchid|uncover|countdown)$'
+
+  homebrew:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install this commit with Homebrew
+        run: |
+          git checkout -q -B ci
+          brew tap-new --no-git local/test
+          sed "s|head .*|head \"file://$PWD\", using: :git, branch: \"ci\"|" Formula/letitcook.rb > "$(brew --repository local/test)/Formula/letitcook.rb"
+          brew install --HEAD local/test/letitcook
+      - name: Run it
+        run: |
+          brew test --HEAD local/test/letitcook
+          letitcook --version
+          letitcook status
+          codesign --verify --strict "$(brew --prefix letitcook)/LetItCook.app"
