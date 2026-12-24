@@ -1,0 +1,10 @@
+<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>away probe</title>
+<style>body{font:20px system-ui;margin:20px;background:#fff}button{display:block;width:300px;height:120px;font-size:28px;background:#0a7;color:#fff;border:0;border-radius:12px}input{display:block;margin-top:20px;width:280px;height:44px;font-size:20px}</style>
+<button id=b>clicks: 0</button><input id=t placeholder="typed text"><input id=p type=password placeholder="password field"><p id=f>frames</p>
+<script>
+const id=new URLSearchParams(location.search).get('id')||'x';window.s={id,raf:0,clicks:0,typed:'',vis:''};
+b.onclick=()=>{s.clicks++;b.textContent='clicks: '+s.clicks;t.focus()};
+t.oninput=()=>{s.typed=t.value};
+(function tick(){s.raf++;f.textContent='frames '+s.raf;requestAnimationFrame(tick)})();
+setInterval(()=>{s.vis=document.visibilityState;fetch('/beacon',{method:'POST',body:JSON.stringify(s)}).catch(()=>{})},1000);
+</script>

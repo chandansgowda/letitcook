@@ -1,0 +1,19 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+      - run: ./build.sh release
+      - name: Test-only commands must not ship
+        run: |
+          bin="$(find .build -path '*Away.app/Contents/MacOS/away' | head -1)"
+          test -n "$bin"
+          ! strings "$bin" | grep -E '^__(probe|post|snapshot|sound|lidscript|touchid|uncover|countdown)$'
