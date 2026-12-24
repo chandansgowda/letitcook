@@ -32,7 +32,7 @@ letitcook          # every time you leave
 
 ## Commands
 
-| Command | What it does | Agents can use the screen |
+| Command | What it does | Agents can click in any app |
 | --- | --- | --- |
 | `letitcook` | Locks with your PIN or Touch ID. Keep the lid open. | Yes |
 | `letitcook --apple-lock` | Locks with Apple's own lock screen. | No |
@@ -41,7 +41,9 @@ letitcook          # every time you leave
 | `letitcook status` | Shows what's on right now. | |
 | `letitcook stop` | Stops, and leaves the Mac on Apple's lock. Works from your phone. | |
 
-Terminal work, file edits and web requests carry on in every mode. Add `--yes` to skip the countdown.
+Terminal work, file edits and web requests carry on in every mode. Browser tools such as Claude in Chrome work inside the page, not through the mouse, so they should carry on too, but pages run slower while Apple's lock is on. Simulators and other apps need plain `letitcook`.
+
+Add `--yes` to skip the countdown.
 
 ## With Claude Code
 

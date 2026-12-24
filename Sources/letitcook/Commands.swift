@@ -7,7 +7,7 @@ enum Commands {
     letitcook: leave your Mac working, locked and dark.
 
       letitcook                Lock with your PIN. Agents can still click and type.
-      letitcook --apple-lock   Lock with Apple's lock screen instead. Agents can't use the screen.
+      letitcook --apple-lock   Lock with Apple's lock screen instead. Agents can't click in apps.
       letitcook --lid          Keep running with the lid closed. Uses Apple's lock, asks for sudo.
       letitcook setup          Set the PIN and grant the permission it needs.
       letitcook status         Show what's on right now.
