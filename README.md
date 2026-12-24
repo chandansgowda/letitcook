@@ -41,7 +41,7 @@ letitcook          # every time you leave
 | `letitcook status` | Shows what's on right now. | |
 | `letitcook stop` | Stops, and leaves the Mac on Apple's lock. Works from your phone. | |
 
-Terminal work, file edits and web requests carry on in every mode. Browser tools such as Claude in Chrome work inside the page, not through the mouse, so they should carry on too, but pages run slower while Apple's lock is on. Simulators and other apps need plain `letitcook`.
+Terminal work, file edits and web requests carry on in every mode. Browser tools such as Claude in Chrome work inside the page, not through the mouse, so they carry on too. Behind Apple's lock, pages pause whenever the agent isn't using them. Simulators and other apps need plain `letitcook`.
 
 Add `--yes` to skip the countdown.
 

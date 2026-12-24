@@ -37,6 +37,7 @@ Sources/letitcook/             The app and the command.
   Screen, Sound, KeepAwake, Store
   Probe.swift               test-only, never in release builds
 scripts/probe/            Checks browsers and simulators while locked
+scripts/lock-test.sh      Locks and crashes it on GitHub's Macs, on every change
 scripts/make_icon.swift   Draws the icon
 Formula/letitcook.rb           Homebrew formula. Releases live in chandansgowda/homebrew-tap
 ```

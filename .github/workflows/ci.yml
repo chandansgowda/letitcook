@@ -42,3 +42,5 @@ jobs:
           letitcook --version
           letitcook status
           codesign --verify --strict "$(brew --prefix letitcook)/LetItCook.app"
+      - name: Lock it, crash it, stop it
+        run: bash scripts/lock-test.sh
