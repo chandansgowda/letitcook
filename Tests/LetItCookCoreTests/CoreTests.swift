@@ -1,5 +1,5 @@
 import XCTest
-@testable import AwayCore
+@testable import LetItCookCore
 
 final class InputPolicyTests: XCTestCase {
     func testHardwareIsBlocked() {

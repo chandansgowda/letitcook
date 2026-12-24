@@ -1,4 +1,4 @@
-import AwayCore
+import LetItCookCore
 import Foundation
 
 /// A second process that waits for the lock to end. If the lock ends without saying
@@ -52,7 +52,7 @@ final class Watchdog {
         Store.log("lock process ended unexpectedly, Apple's lock took over")
         if let session { Restore.screen(session) }
 
-        // `away stop` sends SIGTERM. The Mac is already on Apple's lock by now.
+        // `letitcook stop` sends SIGTERM. The Mac is already on Apple's lock by now.
         let stop = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global()), stopped = Flag()
         stop.setEventHandler { stopped.set(true) }
         stop.resume()

@@ -1,14 +1,14 @@
-import AwayCore
+import LetItCookCore
 import Foundation
 
-/// Files in ~/Library/Application Support/away, readable only by this user.
+/// Files in ~/Library/Application Support/letitcook, readable only by this user.
 enum Store {
-    static let folder = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/away")
+    static let folder = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/letitcook")
     static var pinFile: URL { folder.appending(path: "pin.json") }
     static var sessionFile: URL { folder.appending(path: "session.json") }
     /// Holds the process ID that the lid helper follows. Gone means finished.
     static var lidFile: URL { folder.appending(path: "lid.pid") }
-    static var logFile: URL { folder.appending(path: "away.log") }
+    static var logFile: URL { folder.appending(path: "letitcook.log") }
 
     static func write(_ data: Data, to url: URL) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -25,11 +25,11 @@ enum Store {
     static func save(_ session: Session) throws { try write(JSONEncoder().encode(session), to: sessionFile) }
 
     /// The session, only if its process is still ours and running.
-    static var running: Session? { session.flatMap { isAway($0.pid) ? $0 : nil } }
+    static var running: Session? { session.flatMap { isOurs($0.pid) ? $0 : nil } }
 
-    static func isAway(_ pid: pid_t) -> Bool {
+    static func isOurs(_ pid: pid_t) -> Bool {
         var buffer = [CChar](repeating: 0, count: 4096)
-        return proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 && String(cString: buffer).hasSuffix("Away.app/Contents/MacOS/away")
+        return proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 && String(cString: buffer).hasSuffix("LetItCook.app/Contents/MacOS/letitcook")
     }
 
     static func log(_ message: String) {

@@ -1,5 +1,5 @@
 import AppKit
-import AwayCore
+import LetItCookCore
 
 /// Browsers pause pages in windows that others fully cover. This makes sure the one
 /// used last can be seen, even though the panel is dark.

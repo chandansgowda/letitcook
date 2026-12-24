@@ -14,6 +14,6 @@ jobs:
       - run: ./build.sh release
       - name: Test-only commands must not ship
         run: |
-          bin="$(find .build -path '*Away.app/Contents/MacOS/away' | head -1)"
+          bin="$(find .build -path '*LetItCook.app/Contents/MacOS/letitcook' | head -1)"
           test -n "$bin"
           ! strings "$bin" | grep -E '^__(probe|post|snapshot|sound|lidscript|touchid|uncover|countdown)$'

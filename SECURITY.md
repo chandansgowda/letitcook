@@ -2,7 +2,7 @@
 
 ## What the PIN lock is for
 
-It keeps people around you from using your Mac while agents work. It is a filter running in your own account, not part of macOS. Use `away --apple-lock` when you need a real lock.
+It keeps people around you from using your Mac while agents work. It is a filter running in your own account, not part of macOS. Use `letitcook --apple-lock` when you need a real lock.
 
 ## Known limits
 
@@ -11,11 +11,11 @@ It keeps people around you from using your Mac while agents work. It is a filter
 - If an agent types into a password field with simulated key presses, Apple's lock may also appear.
 - Tools that re-send real input are blocked by name. One we don't know about would get through. Please report it.
 - The PIN is stored as a salted, slow hash in a file only you can read. Four digits can be guessed by anyone who can read that file, but they would already be in your account.
-- `away` uses private Apple functions for brightness and for Apple's lock. A macOS update could break them.
+- `letitcook` uses private Apple functions for brightness and for Apple's lock. A macOS update could break them.
 
 ## Admin rights
 
-Only `away --lid` asks for them. It runs a short script made of Apple's own tools, which turns lid sleep off and turns it back on when away mode ends or the battery drops below 15%. Nothing with admin rights stays installed.
+Only `letitcook --lid` asks for them. It runs a short script made of Apple's own tools, which turns lid sleep off and turns it back on when you unlock or stop, or when the battery drops below 15%. Nothing with admin rights stays installed.
 
 ## Reporting a problem
 

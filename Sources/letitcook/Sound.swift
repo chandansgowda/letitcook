@@ -1,5 +1,5 @@
 import AudioToolbox
-import AwayCore
+import LetItCookCore
 import CoreAudio
 
 /// Mutes every output device, not only the current one, so unplugged headphones

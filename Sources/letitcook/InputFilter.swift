@@ -1,5 +1,5 @@
 import AppKit
-import AwayCore
+import LetItCookCore
 import Foundation
 
 /// Drops physical keyboard, mouse and trackpad input before any app sees it.

@@ -1,30 +1,30 @@
 import AppKit
-import AwayCore
+import LetItCookCore
 import Network
 
 enum Commands {
     static let help = """
-    away: leave your Mac working, locked and dark.
+    letitcook: leave your Mac working, locked and dark.
 
-      away                Lock with your PIN. Agents can still click and type.
-      away --apple-lock   Lock with Apple's lock screen instead. Agents can't use the screen.
-      away --lid          Keep running with the lid closed. Uses Apple's lock, asks for sudo.
-      away setup          Set the PIN and grant the permission it needs.
-      away status         Show what's on right now.
-      away stop           End away mode and leave the Mac on Apple's lock.
+      letitcook                Lock with your PIN. Agents can still click and type.
+      letitcook --apple-lock   Lock with Apple's lock screen instead. Agents can't use the screen.
+      letitcook --lid          Keep running with the lid closed. Uses Apple's lock, asks for sudo.
+      letitcook setup          Set the PIN and grant the permission it needs.
+      letitcook status         Show what's on right now.
+      letitcook stop           Stop, and leave the Mac on Apple's lock.
 
-      --yes               Lock at once, without the countdown.
+      --yes                    Lock at once, without the countdown.
     """
 
-    // MARK: away
+    // MARK: letitcook
 
     static func lock(apple: Bool, lid: Bool, yes: Bool, trial: Int? = nil) {
-        if let running = Store.running { quit("Already on since \(time(running.since)). Run `away stop` to end it.") }
+        if let running = Store.running { quit("Already on since \(time(running.since)). Run `letitcook stop` to end it.") }
         let apple = apple || lid
         if !apple {
-            guard Store.pin != nil else { quit("No PIN yet. Run `away setup` first, or use `away --apple-lock`.") }
+            guard Store.pin != nil else { quit("No PIN yet. Run `letitcook setup` first, or use `letitcook --apple-lock`.") }
             guard ask("__check") == "granted" else {
-                quit("macOS hasn't given Away the Accessibility permission. This also happens after an update.\nRun `away setup`, or use `away --apple-lock`.")
+                quit("macOS hasn't given LetItCook the Accessibility permission. This also happens after an update.\nRun `letitcook setup`, or use `letitcook --apple-lock`.")
             }
         }
         let onBattery = trial == nil && checks()
@@ -40,17 +40,17 @@ enum Commands {
             quit(explain(result))
         }
         if lid, let pid = Store.session?.pid { try? Store.write(Data("\(pid)".utf8), to: Store.lidFile) }
-        print(apple ? "Locked with Apple's lock. Unlock as usual to end away mode." : "Locked. Press any key, then use Touch ID or your PIN.")
+        print(apple ? "Locked with Apple's lock. Unlock as usual when you're back." : "Locked. Press any key, then use Touch ID or your PIN.")
     }
 
     private static func explain(_ result: String?) -> String {
         switch result {
-        case "permission": "Not locked: macOS refused the Accessibility permission. Run `away setup`."
-        case "no-pin": "Not locked: no PIN yet. Run `away setup`."
-        case "already-running": "Away mode is already on."
+        case "permission": "Not locked: macOS refused the Accessibility permission. Run `letitcook setup`."
+        case "no-pin": "Not locked: no PIN yet. Run `letitcook setup`."
+        case "already-running": "Already locked."
         case "apple-lock": "Not locked: Apple's lock didn't come on. Settings were put back."
         case "storage": "Not locked: couldn't write to \(Store.folder.path)."
-        default: "Not locked: Away didn't start. See \(Store.logFile.path)."
+        default: "Not locked: LetItCook didn't start. See \(Store.logFile.path)."
         }
     }
 
@@ -112,7 +112,7 @@ enum Commands {
         print("Staying awake with the lid closed needs your Mac password.")
         try? Store.write(Data("\(getpid())".utf8), to: Store.lidFile)
         // sudo only starts the helper and leaves. nohup keeps it going if the terminal closes.
-        let launch = #"nohup /bin/sh -c "$1" away-lid "$2" </dev/null >/dev/null 2>&1 &"#
+        let launch = #"nohup /bin/sh -c "$1" letitcook-lid "$2" </dev/null >/dev/null 2>&1 &"#
         guard runInTerminal(["/usr/bin/sudo", "/bin/sh", "-c", launch, "sh", lidScript, Store.lidFile.path]) == 0 else {
             Store.remove(Store.lidFile)
             quit("Not locked: that needs an administrator password.")
@@ -136,8 +136,8 @@ enum Commands {
     // MARK: setup
 
     static func setup() {
-        guard isatty(0) == 1 else { quit("Run `away setup` in a terminal window.") }
-        if Store.running != nil { quit("Away mode is on. End it first.") }
+        guard isatty(0) == 1 else { quit("Run `letitcook setup` in a terminal window.") }
+        if Store.running != nil { quit("It's on right now. Unlock or stop it first.") }
 
         let hasPin = Store.pin != nil
         print(hasPin ? "1. Type a new 4-digit PIN, or press Return to keep the one you have." : "1. Choose a 4-digit PIN.")
@@ -152,19 +152,19 @@ enum Commands {
         }
         print("")
 
-        print("2. Allow Away to block the keyboard and mouse.")
+        print("2. Allow LetItCook to block the keyboard and mouse.")
         if ask("__check") != "granted" {
             // An entry from an older build looks switched on but no longer counts.
-            run("/usr/bin/tccutil", ["reset", "Accessibility", "io.github.chandansgowda.away"])
+            run("/usr/bin/tccutil", ["reset", "Accessibility", "io.github.chandansgowda.letitcook"])
             _ = ask("__request")
-            print("   Switch on Away in System Settings > Privacy & Security > Accessibility.")
+            print("   Switch on LetItCook in System Settings > Privacy & Security > Accessibility.")
             print("   Waiting…  Ctrl-C to stop ")
             while ask("__check") != "granted" { sleep(2) }
         }
         print("   Allowed.\n")
 
         print("3. Try it for 30 seconds? It unlocks by itself, or with your PIN. [Y/n] ", terminator: "")
-        guard readLine()?.lowercased().hasPrefix("n") == false else { print("\nAll set. Run `away` when you leave."); return }
+        guard readLine()?.lowercased().hasPrefix("n") == false else { print("\nAll set. Run `letitcook` when you leave."); return }
         lock(apple: false, lid: false, yes: false, trial: 30)
     }
 
@@ -177,38 +177,38 @@ enum Commands {
 
     static func status() {
         if let s = Store.running {
-            print("Away mode:    on since \(time(s.since)), \(s.mode == .pin ? "PIN lock" : "Apple's lock")")
+            print("Status:       on since \(time(s.since)), \(s.mode == .pin ? "PIN lock" : "Apple's lock")")
         } else {
-            print("Away mode:    off")
-            if Store.session != nil { print("              Last time ended badly. `away stop` puts your settings back.") }
+            print("Status:       off")
+            if Store.session != nil { print("              Last time ended badly. `letitcook stop` puts your settings back.") }
         }
         print("Apple's lock: \(AppleLock.isLocked ? "on" : "off")")
         print("Power:        \(Power.batteryPercentWhenUnplugged.map { "battery, \($0)%" } ?? "plugged in")")
         print("Lid closed:   \(Power.lidSleepDisabled ? "keeps running" : "sleeps")")
         if Power.lidSleepDisabled, Store.running == nil { print("              Left over from before? Fix with: sudo pmset -a disablesleep 0") }
         print("PIN:          \(Store.pin == nil ? "not set" : "set")")
-        print("Permission:   \(ask("__check") == "granted" ? "granted" : "missing, run `away setup`")")
+        print("Permission:   \(ask("__check") == "granted" ? "granted" : "missing, run `letitcook setup`")")
     }
 
     static func stop() {
         guard let running = Store.running else {
-            if let leftover = Store.session { Restore.all(leftover); print("Away mode wasn't running. Put your old settings back.") } else { print("Away mode isn't on.") }
+            if let leftover = Store.session { Restore.all(leftover); print("It wasn't running. Put your old settings back.") } else { print("letitcook isn't on.") }
             return
         }
         kill(running.pid, SIGTERM)
         for _ in 0..<120 { if Store.running == nil { print("Ended. The Mac is on Apple's lock."); return }; usleep(100_000) }
-        quit("Couldn't confirm Apple's lock, so away mode is still on.")
+        quit("Couldn't confirm Apple's lock, so letitcook is still on.")
     }
 
     // MARK: Helpers
 
-    /// Starts Away.app through macOS so that the permission belongs to Away and not to
+    /// Starts LetItCook.app through macOS so that the permission belongs to LetItCook and not to
     /// the terminal, then waits for its one-word answer.
     static func ask(_ arguments: String...) -> String? { ask(arguments) }
     static func ask(_ arguments: [String]) -> String? {
         let app = Bundle.main.bundleURL
-        guard app.pathExtension == "app" else { quit("Run the `away` inside Away.app. Build it with ./build.sh.") }
-        let reply = FileManager.default.temporaryDirectory.appending(path: "away-\(UUID().uuidString)")
+        guard app.pathExtension == "app" else { quit("Run the `letitcook` inside LetItCook.app. Build it with ./build.sh.") }
+        let reply = FileManager.default.temporaryDirectory.appending(path: "letitcook-\(UUID().uuidString)")
         defer { Store.remove(reply) }
         run("/usr/bin/open", ["-n", "-g", "-a", app.path, "--args"] + arguments + ["--reply", reply.path])
         for _ in 0..<100 {

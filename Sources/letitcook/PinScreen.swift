@@ -5,7 +5,7 @@ import LocalAuthenticationEmbeddedUI
 /// Apple's Touch ID view stops reading fingers unless its app is active and its window
 /// has keyboard focus. Really having those would take the keyboard away from the app an
 /// agent is typing into, so these two only say so while the PIN screen shows.
-final class AwayApplication: NSApplication {
+final class LockApplication: NSApplication {
     var pinScreenShowing = false
     override var isActive: Bool { pinScreenShowing || super.isActive }
 }
@@ -26,7 +26,7 @@ final class PinScreen {
     func show() {
         guard windows.isEmpty else { return }
         // With its own view in our window, macOS shows no separate Touch ID dialog.
-        (NSApp as? AwayApplication)?.pinScreenShowing = true
+        (NSApp as? LockApplication)?.pinScreenShowing = true
         let context = LAContext()
         let hasTouchID = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         for screen in NSScreen.screens {
@@ -55,7 +55,7 @@ final class PinScreen {
     }
 
     func hide() {
-        (NSApp as? AwayApplication)?.pinScreenShowing = false
+        (NSApp as? LockApplication)?.pinScreenShowing = false
         touchID?.invalidate()
         touchID = nil
         windows.forEach { $0.orderOut(nil) }
@@ -87,9 +87,9 @@ final class PinView: NSView {
         row.spacing = 22
 
         let title = Self.label(30, .white, .semibold)
-        title.stringValue = "This Mac is busy working"
+        title.stringValue = "Let it cook"
         let subtitle = Self.label(16, .init(white: 0.7, alpha: 1))
-        subtitle.stringValue = "Please leave it open and plugged in."
+        subtitle.stringValue = "This Mac is busy working. Please leave it open and plugged in."
         let help = Self.label(13, .init(white: 0.6, alpha: 1))
         help.stringValue = "Forgot the PIN? Press L to use your Mac password."
 

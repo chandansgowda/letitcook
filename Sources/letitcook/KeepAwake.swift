@@ -8,7 +8,7 @@ final class KeepAwake {
         let types = [kIOPMAssertPreventUserIdleSystemSleep] + (display ? [kIOPMAssertPreventUserIdleDisplaySleep] : [])
         for type in types {
             var id: IOPMAssertionID = 0
-            if IOPMAssertionCreateWithName(type as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "away" as CFString, &id) == kIOReturnSuccess {
+            if IOPMAssertionCreateWithName(type as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "letitcook" as CFString, &id) == kIOReturnSuccess {
                 ids.append(id)
             }
         }

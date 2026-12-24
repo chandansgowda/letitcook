@@ -1,5 +1,5 @@
 import AppKit
-import AwayCore
+import LetItCookCore
 
 let args = Array(CommandLine.arguments.dropFirst())
 func option(_ name: String) -> String? { args.firstIndex(of: name).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
@@ -10,14 +10,14 @@ var appDelegate: NSApplicationDelegate?
 
 func runApp(_ delegate: NSApplicationDelegate) -> Never {
     appDelegate = delegate
-    let app = AwayApplication.shared
+    let app = LockApplication.shared
     app.setActivationPolicy(.accessory)
     app.delegate = delegate
     app.run()
     exit(0)
 }
 
-/// The command is a link into Away.app. Start again from the real path, so that the
+/// The command is a link into LetItCook.app. Start again from the real path, so that the
 /// program knows which app it belongs to.
 if Bundle.main.bundleURL.pathExtension != "app", let link = Bundle.main.executablePath {
     let real = URL(filePath: link).resolvingSymlinksInPath().path
@@ -46,7 +46,7 @@ case "__post":
     postAsAgent(x: Double(option("--x") ?? "") ?? 0, y: Double(option("--y") ?? "") ?? 0, text: option("--text") ?? "")
 case "__touchid":
     // Shows the real PIN screen for a few seconds to see whether Touch ID starts.
-    AwayApplication.shared.setActivationPolicy(.accessory)
+    LockApplication.shared.setActivationPolicy(.accessory)
     let screen = PinScreen()
     screen.onTouchID = { reply("matched"); exit(0) }
     DispatchQueue.main.async { screen.show() }

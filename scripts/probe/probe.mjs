@@ -1,4 +1,4 @@
-// Checks that browsers and simulators keep working while `away` is locked.
+// Checks that browsers and simulators keep working while `letitcook` is locked.
 //   node probe.mjs <out-dir> [--dry] [--seconds 45] [--targets chrome,ios,android]
 // --dry runs the same checks with no lock, for a baseline.
 import { spawn, execFile } from 'node:child_process';
@@ -9,7 +9,7 @@ import { homedir } from 'node:os';
 const sh = promisify(execFile), sleep = ms => new Promise(r => setTimeout(r, ms));
 const out = process.argv[2], opt = (n, d) => { const i = process.argv.indexOf(n); return i < 0 ? d : process.argv[i + 1]; };
 const dry = process.argv.includes('--dry'), seconds = +opt('--seconds', 45), targets = opt('--targets', 'chrome,ios,android').split(',');
-const root = new URL('../..', import.meta.url).pathname, app = `${root}.build/out/Products/Debug/Away.app`;
+const root = new URL('../..', import.meta.url).pathname, app = `${root}.build/out/Products/Debug/LetItCook.app`;
 const adb = `${homedir()}/Library/Android/sdk/platform-tools/adb`, emulator = `${homedir()}/Library/Android/sdk/emulator/emulator`;
 mkdirSync(out, { recursive: true });
 const t0 = Date.now(), say = m => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s ${m}`), cleanup = [], beacons = {};

@@ -41,7 +41,7 @@ func png(_ pixels: Int) -> Data {
     return rep.representation(using: .png, properties: [:])!
 }
 
-let set = FileManager.default.temporaryDirectory.appending(path: "away-\(UUID().uuidString).iconset")
+let set = FileManager.default.temporaryDirectory.appending(path: "letitcook-\(UUID().uuidString).iconset")
 try FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
 defer { try? FileManager.default.removeItem(at: set) }
 for size in [16, 32, 128, 256, 512] {

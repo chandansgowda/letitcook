@@ -1,5 +1,5 @@
 import AppKit
-import AwayCore
+import LetItCookCore
 import Carbon
 
 /// The locked state itself, from start to unlock. Runs as its own app process so
@@ -28,7 +28,7 @@ final class LockSession: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_: Notification) {
         if let old = Store.session {
-            if Store.isAway(old.pid) { fail("already-running") }
+            if Store.isOurs(old.pid) { fail("already-running") }
             // A crash or restart left settings changed. Undo that first, or we'd save
             // brightness 0 as if it were the normal value.
             Restore.all(old)
@@ -218,7 +218,7 @@ final class LockSession: NSObject, NSApplicationDelegate {
 
     // MARK: Ending
 
-    /// `away stop` ends away mode but never opens the Mac.
+    /// `letitcook stop` stops everything but never opens the Mac.
     private func stopRequested() {
         guard phase != .finished else { return }
         if AppleLock.lockAndConfirm(within: 10) {
