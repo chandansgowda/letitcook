@@ -126,6 +126,18 @@ final class SessionTests: XCTestCase {
 }
 
 final class AccessibilityNotificationTests: XCTestCase {
+    func testAuthorizationFailureDoesNotPromptEveryTickAndCanRecover() {
+        func decision(_ auth: AccessibilityNotificationPolicy.Authorization) -> AccessibilityNotificationPolicy.Action {
+            AccessibilityNotificationPolicy.decide(
+                accessibilityGranted: false, authorization: auth,
+                sentInSession: false, requestedAuthorization: true
+            )
+        }
+        XCTAssertEqual(decision(.notDetermined), .showManualFallback)
+        XCTAssertEqual(decision(.denied), .showManualFallback)
+        XCTAssertEqual(decision(.authorized), .sendNotification)
+    }
+
     func testPreflightDistinguishesMissingAccessFromHelperFailure() {
         let summary = AccessibilityNotificationPolicy.preflightSummary
         XCTAssertTrue(summary("granted").contains("Input filtering remains unverified"))

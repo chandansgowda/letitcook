@@ -1,6 +1,7 @@
 import AppKit
 import LetItCookCore
 import UserNotifications
+import Security
 
 /// Delivers the Accessibility permission notification inside LetItCook.app and handles
 /// clicks both while `letitcook setup` is running and if clicked after the CLI exits.
@@ -32,6 +33,7 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
     private let sessionRequestID = AccessibilityNotificationPolicy.makeRequestIdentifier()
     private var sentInSession = false
     private var schedulingInFlight = false
+    private var requestedAuthorization = false
     private var reportedDenied = false
     private var asyncWorkInFlight = false
     private var handlingClick = false
@@ -48,6 +50,7 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
 
     /// Starts a single LetItCook.app notification watcher for `letitcook setup` and returns its status file.
     static func startForSetup() -> URL {
+        Store.log("notification setup pid=\(getpid()) executable=\(Bundle.main.executableURL?.resolvingSymlinksInPath().path ?? "unknown")")
         stopExisting(cleanNotifications: false)
         let statusFile = FileManager.default.temporaryDirectory.appending(path: "letitcook-notify-status-\(UUID().uuidString)")
         let app = Bundle.main.bundleURL
@@ -56,10 +59,11 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
             try? Data("denied".utf8).write(to: statusFile, options: .atomic)
             return statusFile
         }
-        Commands.run("/usr/bin/open", [
+        let output = Commands.run("/usr/bin/open", [
             "-n", "-g", "-a", app.path, "--args",
             "__notify", "--status", statusFile.path, "--caller", "\(getpid())",
         ])
+        Store.log("notification launch requested bundle=\(app.path) output=\(output)")
         return statusFile
     }
 
@@ -76,6 +80,7 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
             Store.remove(pidFile)
             return
         }
+        Store.log("notification watcher handoff pid=\(pid) cleanup=\(cleanNotifications)")
         kill(pid, cleanNotifications ? SIGTERM : SIGUSR1)
         for _ in 0..<20 {
             if kill(pid, 0) != 0 { break }
@@ -91,6 +96,18 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
             exit(0)
         }
         let notifier = AccessibilityNotifier(mode: .setupWatch(statusFile: statusURL, callerPID: callerPID))
+        let app = Bundle.main.bundleURL.resolvingSymlinksInPath()
+        var code: SecStaticCode?
+        let flags = SecCSFlags(rawValue: 0)
+        var result = SecStaticCodeCreateWithPath(app as CFURL, flags, &code)
+        if let code, result == errSecSuccess {
+            result = SecStaticCodeCheckValidity(code, flags, nil)
+        }
+        Store.log("notification watcher pid=\(getpid()) caller=\(callerPID ?? 0) id=\(notifier.sessionRequestID) app=\(app.path) signature=\(result)")
+        guard result == errSecSuccess, code != nil else {
+            notifier.writeStatus("invalid-signature")
+            exit(1)
+        }
         notifier.writePIDFile()
         UNUserNotificationCenter.current().delegate = notifier
         runApp(notifier)
@@ -161,7 +178,7 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
                     let auth = Self.mapAuthorization(settings)
                     let bannersVisible = settings.alertSetting == .enabled && settings.alertStyle != .none
 
-                    if !self.reportedDenied || auth != .denied {
+                    if !self.reportedDenied || auth == .authorized {
                         Store.log(
                             "notification state: auth=\(Self.describe(settings.authorizationStatus)), " +
                             "alert=\(Self.describe(settings.alertSetting)), " +
@@ -177,7 +194,8 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
                         let action = AccessibilityNotificationPolicy.decide(
                             accessibilityGranted: Permission.granted,
                             authorization: auth,
-                            sentInSession: sentInSession || schedulingInFlight
+                            sentInSession: sentInSession || schedulingInFlight,
+                            requestedAuthorization: requestedAuthorization
                         )
                         handleDecision(
                             action,
@@ -197,6 +215,9 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
         staleDeliveredIDs: [String],
         bannersVisible: Bool
     ) {
+        if !reportedDenied || action != .showManualFallback {
+            Store.log("notification decision=\(action) id=\(sessionRequestID)")
+        }
         switch action {
         case .skipAlreadyGranted:
             writeStatus("already-granted")
@@ -213,6 +234,7 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
             break
 
         case .requestAuthorization:
+            requestedAuthorization = true
             writeStatus("asking")
             asyncWorkInFlight = true
             Store.log("requesting UserNotifications authorization")
@@ -232,7 +254,7 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
                     }
                     guard granted, error == nil else {
                         reportedDenied = true
-                        writeStatus("denied")
+                        writeStatus(error == nil ? "denied" : "failed")
                         return
                     }
                     evaluateAndNotify()
@@ -265,6 +287,7 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
             center.removeDeliveredNotifications(withIdentifiers: staleDeliveredIDs)
         }
 
+        Store.log("notification cleanup pending=\(stalePendingIDs.count) delivered=\(staleDeliveredIDs.count)")
         let delay: TimeInterval = (stalePendingIDs.isEmpty && staleDeliveredIDs.isEmpty) ? 0 : 0.08
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [self] in
             guard !Permission.granted else {
@@ -286,6 +309,7 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
                 trigger: nil
             )
 
+            Store.log("notification scheduling id=\(sessionRequestID)")
             center.add(request) { [self] error in
                 if let error {
                     let nsError = error as NSError
@@ -303,7 +327,16 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
                     asyncWorkInFlight = false
                     sentInSession = true
                     reportedDenied = false
-                    writeStatus(bannersVisible ? "sent" : "sent-quiet")
+                    if !handlingClick { writeStatus(bannersVisible ? "sent" : "sent-quiet") }
+                    // A successful add only acknowledges scheduling. Record retention separately
+                    // after the banner expires, without re-posting a dismissed notification.
+                    let id = sessionRequestID
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
+                        center.getDeliveredNotifications { records in
+                            let retained = records.contains { $0.request.identifier == id }
+                            Store.log("notification history after 15s id=\(id) retained=\(retained)")
+                        }
+                    }
                 }
 
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [self] in
@@ -373,6 +406,7 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
+        Store.log("notification foreground id=\(notification.request.identifier)")
         if AccessibilityNotificationPolicy.isAccessibilityNotificationIdentifier(notification.request.identifier) {
             completionHandler([.banner, .list, .sound])
         } else {
@@ -390,6 +424,7 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
             actionIdentifier: response.actionIdentifier,
             defaultActionIdentifier: UNNotificationDefaultActionIdentifier
         )
+        Store.log("notification response id=\(response.notification.request.identifier) open=\(shouldOpen)")
         if shouldOpen {
             handlingClick = true
             switch Self.openAccessibilitySettings() {
@@ -415,9 +450,10 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
     @discardableResult
     static func openAccessibilitySettings() -> NavigationOutcome {
         let targetURL = AccessibilityNotificationPolicy.settingsURL()
+        Store.log("notification click target=\(targetURL.absoluteString)")
         if openURLOnMainThread(targetURL) {
+            Store.log("notification settings URL accepted")
             if targetURL == AccessibilityNotificationPolicy.privacySecurityRootURL { return .openedPrivacySecurityFallback }
-            Store.log("opened Accessibility settings (\(targetURL.absoluteString)) from notification click")
             return .openedAccessibility
         }
 
@@ -501,7 +537,9 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
 
     private func writeStatus(_ status: String) {
         guard case .setupWatch(let statusFile, _) = mode, let statusFile else { return }
-        try? Data(status.utf8).write(to: statusFile, options: .atomic)
+        Store.log("notification status=\(status) id=\(sessionRequestID)")
+        do { try Data(status.utf8).write(to: statusFile, options: .atomic) }
+        catch { Store.log("notification status write failed: \(error.localizedDescription)") }
     }
 
     private func writePIDFile() {
@@ -515,6 +553,7 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
     }
 
     private func shutdown(code: Int32) -> Never {
+        Store.log("notification watcher exit id=\(sessionRequestID) code=\(code)")
         timer?.invalidate()
         removePIDFileIfOurs()
         exit(code)

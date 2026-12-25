@@ -97,12 +97,13 @@ public enum AccessibilityNotificationPolicy {
     public static func decide(
         accessibilityGranted: Bool,
         authorization: Authorization,
-        sentInSession: Bool
+        sentInSession: Bool,
+        requestedAuthorization: Bool = false
     ) -> Action {
         guard !accessibilityGranted else { return .skipAlreadyGranted }
         switch authorization {
         case .notDetermined:
-            return .requestAuthorization
+            return requestedAuthorization ? .showManualFallback : .requestAuthorization
         case .denied:
             return .showManualFallback
         case .authorized:

@@ -178,14 +178,18 @@ enum Commands {
                 switch status {
                 case "sent":
                     lastReportedStatus = status
-                    print("   Sent a notification: \"\(AccessibilityNotificationPolicy.title)\".")
+                    print("   macOS accepted the notification request: \"\(AccessibilityNotificationPolicy.title)\".")
                 case "sent-quiet":
                     lastReportedStatus = status
-                    print("   Delivered notification to Notification Center (banner alerts are turned off for LetItCook).")
+                    print("   macOS accepted the notification request. Check Notification Center (banners are off).")
                     showFallback()
                 case "denied":
                     lastReportedStatus = status
                     print("   Notifications are disabled for LetItCook.")
+                    showFallback()
+                case "invalid-signature":
+                    lastReportedStatus = status
+                    print("   Invalid LetItCook.app signature. Rebuild with ./build.sh or reinstall a trusted copy.")
                     showFallback()
                 case "failed":
                     lastReportedStatus = status
