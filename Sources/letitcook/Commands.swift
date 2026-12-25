@@ -156,7 +156,9 @@ enum Commands {
         if ask("__check") != "granted" {
             // An entry from an older build looks switched on but no longer counts.
             run("/usr/bin/tccutil", ["reset", "Accessibility", "io.github.chandansgowda.letitcook"])
-            _ = ask("__request")
+            if AccessibilityNotificationPolicy.shouldRequestSystemAccessibilityPrompt() {
+                _ = ask("__request")
+            }
 
             let statusFile = AccessibilityNotifier.startForSetup()
             defer { Store.remove(statusFile) }
@@ -173,10 +175,13 @@ enum Commands {
                     print("   Click the LetItCook notification in Notification Center to open Accessibility settings.")
                 case "denied":
                     lastReportedStatus = status
-                    for line in AccessibilityNotificationPolicy.manualFallbackLines { print(line) }
+                    for line in AccessibilityNotificationPolicy.manualFallbackLines() { print(line) }
                 case "clicked":
                     lastReportedStatus = status
                     print("   Opening System Settings → Privacy & Security → Accessibility…")
+                case "clicked-fallback":
+                    lastReportedStatus = status
+                    for line in AccessibilityNotificationPolicy.privacySecurityFallbackLines { print(line) }
                 default:
                     break
                 }
@@ -292,6 +297,9 @@ enum Permission {
     static var granted: Bool { CGPreflightPostEventAccess() }
 
     static func request() {
+        // On macOS 27+, AXIsProcessTrustedWithOptions requests System & App Protection Override;
+        // never request that permission.
+        guard AccessibilityNotificationPolicy.shouldRequestSystemAccessibilityPrompt() else { return }
         let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(prompt)
     }
