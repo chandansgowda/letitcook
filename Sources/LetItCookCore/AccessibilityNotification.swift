@@ -7,14 +7,46 @@ public enum AccessibilityNotificationPolicy {
     public static let identifier = "io.github.chandansgowda.letitcook.accessibility-permission"
     public static let title = "Accessibility Permission Required"
     public static let body = "Click here to grant Accessibility permission."
-    public static let settingsURLString = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-    public static let settingsURL = URL(string: settingsURLString)!
 
-    public static let manualFallbackLines = [
-        "   Notifications are disabled for LetItCook. Open Accessibility settings manually:",
-        "     System Settings → Privacy & Security → Accessibility",
-        "   Or run in another terminal:",
-        "     open \"\(settingsURLString)\"",
+    /// On macOS 27+, `Privacy_Accessibility` was renamed to "System & App Protection Override",
+    /// while `Privacy_AccessibilityApps` opens System Settings > Privacy & Security > Accessibility.
+    public static let macOS27SettingsURLString = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AccessibilityApps"
+    /// On macOS 14–26, `Privacy_Accessibility` opens System Settings > Privacy & Security > Accessibility.
+    public static let legacySettingsURLString = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+    /// Fallback root pane if direct sub-pane navigation is ever unsupported.
+    public static let privacySecurityRootURLString = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
+    public static let privacySecurityRootURL = URL(string: privacySecurityRootURLString)!
+
+    public static var currentMacOSMajorVersion: Int {
+        ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+    }
+
+    public static func settingsURLString(macOSMajorVersion: Int = currentMacOSMajorVersion) -> String {
+        macOSMajorVersion >= 27 ? macOS27SettingsURLString : legacySettingsURLString
+    }
+
+    public static func settingsURL(macOSMajorVersion: Int = currentMacOSMajorVersion) -> URL {
+        URL(string: settingsURLString(macOSMajorVersion: macOSMajorVersion))!
+    }
+
+    /// On macOS 27+, `AXIsProcessTrustedWithOptions` triggers Apple's "System & App Protection Override"
+    /// prompt instead of Accessibility. Never request System & App Protection Override permission.
+    public static func shouldRequestSystemAccessibilityPrompt(macOSMajorVersion: Int = currentMacOSMajorVersion) -> Bool {
+        macOSMajorVersion < 27
+    }
+
+    public static func manualFallbackLines(macOSMajorVersion: Int = currentMacOSMajorVersion) -> [String] {
+        [
+            "   Notifications are disabled for LetItCook. Open Accessibility settings manually:",
+            "     System Settings → Privacy & Security → Accessibility",
+            "   Or run in another terminal:",
+            "     open \"\(settingsURLString(macOSMajorVersion: macOSMajorVersion))\"",
+        ]
+    }
+
+    public static let privacySecurityFallbackLines = [
+        "   Opened System Settings → Privacy & Security.",
+        "   Select Accessibility and switch on LetItCook.",
     ]
 
     public enum Authorization: String, Equatable, Sendable {
