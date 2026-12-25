@@ -124,3 +124,163 @@ final class SessionTests: XCTestCase {
         XCTAssertTrue(WindowCover.isHidden(browser.offsetBy(dx: 5000, dy: 0), behind: [], screens: screen))
     }
 }
+
+final class AccessibilityNotificationTests: XCTestCase {
+    func testContentAndSettingsURLMatchSpecification() {
+        XCTAssertEqual(AccessibilityNotificationPolicy.appName, "LetItCook")
+        XCTAssertEqual(AccessibilityNotificationPolicy.title, "Accessibility Permission Required")
+        XCTAssertEqual(AccessibilityNotificationPolicy.body, "Click here to grant Accessibility permission.")
+        XCTAssertEqual(
+            AccessibilityNotificationPolicy.settingsURLString,
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        )
+        XCTAssertEqual(
+            AccessibilityNotificationPolicy.settingsURL.absoluteString,
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        )
+    }
+
+    func testNeverNotifiesWhenAccessibilityAlreadyGranted() {
+        for auth: AccessibilityNotificationPolicy.Authorization in [.notDetermined, .authorized, .denied] {
+            XCTAssertEqual(
+                AccessibilityNotificationPolicy.decide(
+                    accessibilityGranted: true,
+                    authorization: auth,
+                    sentInSession: false,
+                    activeNotificationIDs: []
+                ),
+                .skipAlreadyGranted
+            )
+        }
+    }
+
+    func testRequestsPermissionOnFreshInstall() {
+        XCTAssertEqual(
+            AccessibilityNotificationPolicy.decide(
+                accessibilityGranted: false,
+                authorization: .notDetermined,
+                sentInSession: false,
+                activeNotificationIDs: []
+            ),
+            .requestAuthorization
+        )
+    }
+
+    func testSendsOnceAndPreventsDuplicatesAcrossPollingAndRepeatedSetup() {
+        XCTAssertEqual(
+            AccessibilityNotificationPolicy.decide(
+                accessibilityGranted: false,
+                authorization: .authorized,
+                sentInSession: false,
+                activeNotificationIDs: ["unrelated"]
+            ),
+            .sendNotification
+        )
+        XCTAssertEqual(
+            AccessibilityNotificationPolicy.decide(
+                accessibilityGranted: false,
+                authorization: .authorized,
+                sentInSession: true,
+                activeNotificationIDs: []
+            ),
+            .skipDuplicate,
+            "polling in the same setup session must not send duplicate notifications"
+        )
+        XCTAssertEqual(
+            AccessibilityNotificationPolicy.decide(
+                accessibilityGranted: false,
+                authorization: .authorized,
+                sentInSession: false,
+                activeNotificationIDs: [AccessibilityNotificationPolicy.identifier]
+            ),
+            .skipDuplicate,
+            "repeated setup while notification is still active must not send duplicate notifications"
+        )
+    }
+
+    func testManualFallbackWhenNotificationPermissionIsDenied() {
+        XCTAssertEqual(
+            AccessibilityNotificationPolicy.decide(
+                accessibilityGranted: false,
+                authorization: .denied,
+                sentInSession: false,
+                activeNotificationIDs: []
+            ),
+            .showManualFallback
+        )
+        let joined = AccessibilityNotificationPolicy.manualFallbackLines.joined(separator: "\n")
+        XCTAssertTrue(joined.contains("System Settings → Privacy & Security → Accessibility"))
+        XCTAssertTrue(joined.contains(AccessibilityNotificationPolicy.settingsURLString))
+    }
+
+    func testOpensSettingsOnlyWhenNotificationIsClicked() {
+        let defaultAction = "com.apple.UNNotificationDefaultActionIdentifier"
+        let dismissAction = "com.apple.UNNotificationDismissActionIdentifier"
+
+        XCTAssertTrue(
+            AccessibilityNotificationPolicy.shouldOpenSettings(
+                notificationIdentifier: AccessibilityNotificationPolicy.identifier,
+                actionIdentifier: defaultAction,
+                defaultActionIdentifier: defaultAction
+            )
+        )
+        XCTAssertFalse(
+            AccessibilityNotificationPolicy.shouldOpenSettings(
+                notificationIdentifier: AccessibilityNotificationPolicy.identifier,
+                actionIdentifier: dismissAction,
+                defaultActionIdentifier: defaultAction
+            ),
+            "dismissing the notification must not open System Settings"
+        )
+        XCTAssertFalse(
+            AccessibilityNotificationPolicy.shouldOpenSettings(
+                notificationIdentifier: "other.notification",
+                actionIdentifier: defaultAction,
+                defaultActionIdentifier: defaultAction
+            )
+        )
+    }
+
+    func testLaunchServicesPostExitActivationDetection() {
+        XCTAssertTrue(
+            AccessibilityNotificationPolicy.isLaunchServicesActivation(
+                arguments: [],
+                hasTTY: false,
+                parentPID: 1
+            )
+        )
+        XCTAssertTrue(
+            AccessibilityNotificationPolicy.isLaunchServicesActivation(
+                arguments: ["-psn_0_12345", "-NSDocumentRevisionsDebugMode", "YES"],
+                hasTTY: false,
+                parentPID: 1
+            )
+        )
+        XCTAssertFalse(
+            AccessibilityNotificationPolicy.isLaunchServicesActivation(
+                arguments: [],
+                hasTTY: true,
+                parentPID: 1
+            ),
+            "interactive terminal invocation must run the normal CLI lock flow"
+        )
+        XCTAssertFalse(
+            AccessibilityNotificationPolicy.isLaunchServicesActivation(
+                arguments: [],
+                hasTTY: false,
+                parentPID: 500
+            ),
+            "child processes spawned by shells or scripts must run the normal CLI flow"
+        )
+        for cliArgs in [["--yes"], ["setup"], ["status"], ["stop"], ["--apple-lock"], ["__check"]] {
+            XCTAssertFalse(
+                AccessibilityNotificationPolicy.isLaunchServicesActivation(
+                    arguments: cliArgs,
+                    hasTTY: false,
+                    parentPID: 1
+                ),
+                "explicit CLI arguments \(cliArgs) must not be treated as a notification click launch"
+            )
+        }
+    }
+}
