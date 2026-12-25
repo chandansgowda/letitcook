@@ -24,11 +24,13 @@ macOS treats every build as a new app, so run `letitcook setup` again after buil
 
 ```
 Sources/LetItCookCore/         Rules with no system calls. Everything here is unit tested.
+  AccessibilityNotification.swift  notification content, duplicate prevention and click rules
   InputPolicy.swift         which input to block, and which keys work the PIN screen
   Pin.swift                 PIN storage, and the waits after wrong tries
   Session.swift             saved settings, leaked typing, covered windows
 Sources/letitcook/             The app and the command.
   Commands.swift            letitcook, setup, status, stop
+  AccessibilityNotifier.swift  native macOS Accessibility notification and click handler
   LockSession.swift         the locked state, from start to unlock
   InputFilter.swift         drops real keyboard, mouse and trackpad input
   PinScreen.swift           the PIN screen and Touch ID
