@@ -157,9 +157,48 @@ enum Commands {
             // An entry from an older build looks switched on but no longer counts.
             run("/usr/bin/tccutil", ["reset", "Accessibility", "io.github.chandansgowda.letitcook"])
             _ = ask("__request")
+
+            let statusFile = AccessibilityNotifier.startForSetup()
+            defer { Store.remove(statusFile) }
+            var lastReportedStatus = ""
+
+            func reportNotificationStatus() {
+                guard let status = AccessibilityNotifier.readStatus(from: statusFile), status != lastReportedStatus else { return }
+                switch status {
+                case "sent":
+                    lastReportedStatus = status
+                    print("   Sent a notification: \"\(AccessibilityNotificationPolicy.title)\" — click it to open Accessibility settings.")
+                case "already-shown":
+                    lastReportedStatus = status
+                    print("   Click the LetItCook notification in Notification Center to open Accessibility settings.")
+                case "denied":
+                    lastReportedStatus = status
+                    for line in AccessibilityNotificationPolicy.manualFallbackLines { print(line) }
+                case "clicked":
+                    lastReportedStatus = status
+                    print("   Opening System Settings → Privacy & Security → Accessibility…")
+                default:
+                    break
+                }
+            }
+
+            for _ in 0..<8 {
+                if let status = AccessibilityNotifier.readStatus(from: statusFile), status != "asking" { break }
+                usleep(100_000)
+            }
+
+            reportNotificationStatus()
             print("   Switch on LetItCook in System Settings > Privacy & Security > Accessibility.")
             print("   Waiting…  Ctrl-C to stop ")
-            while ask("__check") != "granted" { sleep(2) }
+            while ask("__check") != "granted" {
+                for _ in 0..<4 {
+                    reportNotificationStatus()
+                    usleep(500_000)
+                }
+            }
+            AccessibilityNotifier.stopExisting(cleanNotifications: true)
+        } else {
+            AccessibilityNotifier.stopExisting(cleanNotifications: true)
         }
         print("   Allowed.\n")
 
