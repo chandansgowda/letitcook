@@ -28,6 +28,11 @@ if Bundle.main.bundleURL.pathExtension != "app", let link = Bundle.main.executab
     }
 }
 
+let hasTTY = isatty(STDIN_FILENO) == 1 || isatty(STDOUT_FILENO) == 1 || isatty(STDERR_FILENO) == 1
+if AccessibilityNotificationPolicy.isLaunchServicesActivation(arguments: args, hasTTY: hasTTY, parentPID: getppid()) {
+    AccessibilityNotifier.runLaunchActivation()
+}
+
 switch args.first {
 // Internal: started by the commands below, never by hand.
 case "__lock":
@@ -37,6 +42,8 @@ case "__lock":
 case "__watchdog": Watchdog.run()
 case "__check": reply(Permission.granted ? "granted" : "missing")
 case "__request": Permission.request(); reply("asked")
+case "__notify":
+    AccessibilityNotifier.runSetupWatch(statusPath: option("--status"), callerPID: option("--caller").flatMap(pid_t.init))
 #if PROBE
 case "__probe":
     let path = option("--log") ?? "/dev/stdout"

@@ -153,15 +153,82 @@ enum Commands {
         print("")
 
         print("2. Allow LetItCook to block the keyboard and mouse.")
-        if ask("__check") != "granted" {
-            // An entry from an older build looks switched on but no longer counts.
-            run("/usr/bin/tccutil", ["reset", "Accessibility", "io.github.chandansgowda.letitcook"])
-            _ = ask("__request")
-            print("   Switch on LetItCook in System Settings > Privacy & Security > Accessibility.")
-            print("   Waiting…  Ctrl-C to stop ")
-            while ask("__check") != "granted" { sleep(2) }
+        guard let initialStatus = ask("__check") else {
+            quit("LetItCook.app did not respond to the permission check. Check the app path and signature.")
         }
-        print("   Allowed.\n")
+        if initialStatus != "granted" {
+            print("   Checking \(Bundle.main.bundleURL.path)")
+            if AccessibilityNotificationPolicy.shouldRequestSystemAccessibilityPrompt() {
+                _ = ask("__request")
+            }
+
+            let statusFile = AccessibilityNotifier.startForSetup()
+            defer { Store.remove(statusFile) }
+            var lastReportedStatus = ""
+            var printedFallback = false
+
+            func showFallback() {
+                guard !printedFallback else { return }
+                printedFallback = true
+                for line in AccessibilityNotificationPolicy.manualFallbackLines() { print(line) }
+            }
+
+            func reportNotificationStatus() {
+                guard let status = AccessibilityNotifier.readStatus(from: statusFile), status != lastReportedStatus else { return }
+                switch status {
+                case "sent":
+                    lastReportedStatus = status
+                    print("   macOS accepted the notification request: \"\(AccessibilityNotificationPolicy.title)\".")
+                case "sent-quiet":
+                    lastReportedStatus = status
+                    print("   macOS accepted the notification request. Check Notification Center (banners are off).")
+                    showFallback()
+                case "denied":
+                    lastReportedStatus = status
+                    print("   Notifications are disabled for LetItCook.")
+                    showFallback()
+                case "invalid-signature":
+                    lastReportedStatus = status
+                    print("   Invalid LetItCook.app signature. Rebuild with ./build.sh or reinstall a trusted copy.")
+                    showFallback()
+                case "failed":
+                    lastReportedStatus = status
+                    print("   Couldn't display the LetItCook notification (see \(Store.logFile.path)).")
+                    showFallback()
+                case "clicked":
+                    lastReportedStatus = status
+                    print("   Requested Privacy & Security → Accessibility. If only Privacy & Security opens, select Accessibility.")
+                case "clicked-fallback":
+                    lastReportedStatus = status
+                    showFallback()
+                default:
+                    break
+                }
+            }
+
+            for _ in 0..<8 {
+                if let status = AccessibilityNotifier.readStatus(from: statusFile), status != "asking" { break }
+                usleep(100_000)
+            }
+
+            reportNotificationStatus()
+            if AccessibilityNotificationPolicy.shouldRequestSystemAccessibilityPrompt() {
+                print("   Switch on LetItCook in System Settings > Privacy & Security > Accessibility.")
+            } else {
+                showFallback()
+            }
+            print("   Waiting…  Ctrl-C to stop ")
+            while ask("__check") != "granted" {
+                for _ in 0..<4 {
+                    reportNotificationStatus()
+                    usleep(500_000)
+                }
+            }
+            AccessibilityNotifier.stopExisting(cleanNotifications: true)
+        } else {
+            AccessibilityNotifier.stopExisting(cleanNotifications: true)
+        }
+        print("   \(AccessibilityNotificationPolicy.preflightSummary("granted"))\n")
 
         print("3. Try it for 30 seconds? It unlocks by itself, or with your PIN. [Y/n] ", terminator: "")
         guard readLine()?.lowercased().hasPrefix("n") == false else { print("\nAll set. Run `letitcook` when you leave."); return }
@@ -187,7 +254,7 @@ enum Commands {
         print("Lid closed:   \(Power.lidSleepDisabled ? "keeps running" : "sleeps")")
         if Power.lidSleepDisabled, Store.running == nil { print("              Left over from before? Fix with: sudo pmset -a disablesleep 0") }
         print("PIN:          \(Store.pin == nil ? "not set" : "set")")
-        print("Permission:   \(ask("__check") == "granted" ? "granted" : "missing, run `letitcook setup`")")
+        print("Permission:   \(AccessibilityNotificationPolicy.preflightSummary(ask("__check")))")
     }
 
     static func stop() {
@@ -248,11 +315,14 @@ enum Power {
 }
 
 enum Permission {
-    /// Asks quietly. AXIsProcessTrusted can't be used here: on macOS 27 even that plain
-    /// check makes macOS show its own pop-up.
+    /// A quiet event-posting preflight, not a request or proof of AX trust.
+    /// Keep the existing lock check independent of AX calls that can prompt on macOS 27.
     static var granted: Bool { CGPreflightPostEventAccess() }
 
     static func request() {
+        // On macOS 27+, AXIsProcessTrustedWithOptions requests System & App Protection Override;
+        // never request that permission.
+        guard AccessibilityNotificationPolicy.shouldRequestSystemAccessibilityPrompt() else { return }
         let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(prompt)
     }

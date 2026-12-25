@@ -26,6 +26,10 @@ final class LockSession: NSObject, NSApplicationDelegate {
 
     // MARK: Starting
 
+    func applicationWillFinishLaunching(_: Notification) {
+        AccessibilityNotifier.installClickReceiverIfPossible()
+    }
+
     func applicationDidFinishLaunching(_: Notification) {
         if let old = Store.session {
             if Store.isOurs(old.pid) { fail("already-running") }
