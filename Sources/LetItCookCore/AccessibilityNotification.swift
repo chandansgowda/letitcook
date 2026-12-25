@@ -6,14 +6,13 @@ public enum AccessibilityNotificationPolicy {
     public static let appName = "LetItCook"
     public static let identifierPrefix = "io.github.chandansgowda.letitcook.accessibility-permission"
     public static let identifier = identifierPrefix
-    public static let title = "Accessibility Permission Required"
-    public static let body = "Click here to grant Accessibility permission."
+    public static let title = "LetItCook needs input control"
+    public static var body: String {
+        shouldRequestSystemAccessibilityPrompt()
+            ? "Click to open Accessibility settings."
+            : "Review Privacy & Security. This build cannot request new access. See Terminal for details."
+    }
 
-    /// On macOS 27+, `Privacy_Accessibility` was renamed to "System & App Protection Override",
-    /// while `Privacy_AccessibilityApps` via `com.apple.preference.security` uses System Settings'
-    /// deferred anchor router to open System Settings > Privacy & Security > Accessibility directly
-    /// regardless of which pane System Settings was previously displaying.
-    public static let macOS27SettingsURLString = "x-apple.systempreferences:com.apple.preference.security?Privacy_AccessibilityApps"
     /// On macOS 14–26, `Privacy_Accessibility` opens System Settings > Privacy & Security > Accessibility.
     public static let legacySettingsURLString = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
     /// Fallback root pane if direct sub-pane navigation is ever unsupported.
@@ -33,7 +32,7 @@ public enum AccessibilityNotificationPolicy {
     }
 
     public static func settingsURLString(macOSMajorVersion: Int = currentMacOSMajorVersion) -> String {
-        macOSMajorVersion >= 27 ? macOS27SettingsURLString : legacySettingsURLString
+        macOSMajorVersion >= 27 ? privacySecurityRootURLString : legacySettingsURLString
     }
 
     public static func settingsURL(macOSMajorVersion: Int = currentMacOSMajorVersion) -> URL {
@@ -47,7 +46,15 @@ public enum AccessibilityNotificationPolicy {
     }
 
     public static func manualFallbackLines(macOSMajorVersion: Int = currentMacOSMajorVersion) -> [String] {
-        [
+        guard shouldRequestSystemAccessibilityPrompt(macOSMajorVersion: macOSMajorVersion) else {
+            return [
+                "   Review System Settings → Privacy & Security manually.",
+                "   On macOS 27.3+, Accessibility lists designated assistive apps only.",
+                "   This build cannot request new access on macOS 27. If you have no existing grant,",
+                "   press Ctrl-C to stop. Use an already authorized build if available.",
+            ]
+        }
+        return [
             "   Manual fallback:",
             "     1. Open System Settings → Privacy & Security → Accessibility",
             "     2. Enable LetItCook",
@@ -55,12 +62,6 @@ public enum AccessibilityNotificationPolicy {
             "       open \"\(settingsURLString(macOSMajorVersion: macOSMajorVersion))\"",
         ]
     }
-
-    public static let privacySecurityFallbackLines = [
-        "   Manual fallback (direct Accessibility navigation unavailable):",
-        "     Opened System Settings → Privacy & Security.",
-        "     Select Accessibility and enable LetItCook.",
-    ]
 
     public enum Authorization: String, Equatable, Sendable {
         case notDetermined

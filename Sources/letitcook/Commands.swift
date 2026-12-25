@@ -153,9 +153,11 @@ enum Commands {
         print("")
 
         print("2. Allow LetItCook to block the keyboard and mouse.")
-        if ask("__check") != "granted" {
-            // An entry from an older build looks switched on but no longer counts.
-            run("/usr/bin/tccutil", ["reset", "Accessibility", "io.github.chandansgowda.letitcook"])
+        guard let initialStatus = ask("__check") else {
+            quit("LetItCook.app did not respond to the permission check. Check the app path and signature.")
+        }
+        if initialStatus != "granted" {
+            print("   Checking \(Bundle.main.bundleURL.path)")
             if AccessibilityNotificationPolicy.shouldRequestSystemAccessibilityPrompt() {
                 _ = ask("__request")
             }
@@ -163,31 +165,38 @@ enum Commands {
             let statusFile = AccessibilityNotifier.startForSetup()
             defer { Store.remove(statusFile) }
             var lastReportedStatus = ""
+            var printedFallback = false
+
+            func showFallback() {
+                guard !printedFallback else { return }
+                printedFallback = true
+                for line in AccessibilityNotificationPolicy.manualFallbackLines() { print(line) }
+            }
 
             func reportNotificationStatus() {
                 guard let status = AccessibilityNotifier.readStatus(from: statusFile), status != lastReportedStatus else { return }
                 switch status {
                 case "sent":
                     lastReportedStatus = status
-                    print("   Sent a notification: \"\(AccessibilityNotificationPolicy.title)\" — click it to open Accessibility settings.")
+                    print("   Sent a notification: \"\(AccessibilityNotificationPolicy.title)\".")
                 case "sent-quiet":
                     lastReportedStatus = status
                     print("   Delivered notification to Notification Center (banner alerts are turned off for LetItCook).")
-                    for line in AccessibilityNotificationPolicy.manualFallbackLines() { print(line) }
+                    showFallback()
                 case "denied":
                     lastReportedStatus = status
                     print("   Notifications are disabled for LetItCook.")
-                    for line in AccessibilityNotificationPolicy.manualFallbackLines() { print(line) }
+                    showFallback()
                 case "failed":
                     lastReportedStatus = status
                     print("   Couldn't display the LetItCook notification (see \(Store.logFile.path)).")
-                    for line in AccessibilityNotificationPolicy.manualFallbackLines() { print(line) }
+                    showFallback()
                 case "clicked":
                     lastReportedStatus = status
                     print("   Opening System Settings → Privacy & Security → Accessibility…")
                 case "clicked-fallback":
                     lastReportedStatus = status
-                    for line in AccessibilityNotificationPolicy.privacySecurityFallbackLines { print(line) }
+                    showFallback()
                 default:
                     break
                 }
@@ -199,7 +208,11 @@ enum Commands {
             }
 
             reportNotificationStatus()
-            print("   Switch on LetItCook in System Settings > Privacy & Security > Accessibility.")
+            if AccessibilityNotificationPolicy.shouldRequestSystemAccessibilityPrompt() {
+                print("   Switch on LetItCook in System Settings > Privacy & Security > Accessibility.")
+            } else {
+                showFallback()
+            }
             print("   Waiting…  Ctrl-C to stop ")
             while ask("__check") != "granted" {
                 for _ in 0..<4 {
@@ -298,8 +311,8 @@ enum Power {
 }
 
 enum Permission {
-    /// Asks quietly. AXIsProcessTrusted can't be used here: on macOS 27 even that plain
-    /// check makes macOS show its own pop-up.
+    /// A quiet event-posting preflight, not a request or proof of AX trust.
+    /// Keep the existing lock check independent of AX calls that can prompt on macOS 27.
     static var granted: Bool { CGPreflightPostEventAccess() }
 
     static func request() {

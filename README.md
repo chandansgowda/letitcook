@@ -24,7 +24,7 @@ One command keeps your Mac awake, turns off the screen light and sound, and lock
 
 ```bash
 brew install chandansgowda/tap/letitcook
-letitcook setup    # once: choose a PIN and allow Accessibility
+letitcook setup    # choose a PIN and check input control access
 letitcook          # every time you leave
 ```
 
@@ -67,7 +67,8 @@ It stops family, friends and colleagues, **not a skilled attacker**. Use `letitc
 
 | Problem | Fix |
 | --- | --- |
-| Permission is missing after an update | Run `letitcook setup` again and click the notification to open **System Settings → Privacy & Security → Accessibility** (if notifications are disabled, open **System Settings → Privacy & Security → Accessibility** manually and switch on **LetItCook**). macOS treats each version as a new app. |
+| Permission is missing after an update | On macOS 14–26 run `letitcook setup`, then click the notification or enable LetItCook manually in **System Settings → Privacy & Security → Accessibility**. Check the app path printed by setup. Ad-hoc builds can have different signing identities. |
+| No LetItCook toggle on macOS 27 | [Apple split these settings in 27.3](https://developer.apple.com/news/?id=oqng0zjk). Accessibility is reserved for designated assistive apps. The notification opens Privacy & Security for review. Setup checks for existing access and does not request System & App Protection Override. Without existing access, press Ctrl-C and use a previously authorized build if available. |
 | Stuck on the lock | Click the Touch ID or power button and use your Mac password. |
 | Brightness or sound is wrong after a restart | Run `letitcook stop`. |
 | Mac stays awake with the lid closed | Run `sudo pmset -a disablesleep 0`. |

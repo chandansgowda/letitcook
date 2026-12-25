@@ -416,6 +416,7 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
     static func openAccessibilitySettings() -> NavigationOutcome {
         let targetURL = AccessibilityNotificationPolicy.settingsURL()
         if openURLOnMainThread(targetURL) {
+            if targetURL == AccessibilityNotificationPolicy.privacySecurityRootURL { return .openedPrivacySecurityFallback }
             Store.log("opened Accessibility settings (\(targetURL.absoluteString)) from notification click")
             return .openedAccessibility
         }

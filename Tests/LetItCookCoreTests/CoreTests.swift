@@ -128,21 +128,15 @@ final class SessionTests: XCTestCase {
 final class AccessibilityNotificationTests: XCTestCase {
     func testContentAndSettingsURLMatchSpecification() {
         XCTAssertEqual(AccessibilityNotificationPolicy.appName, "LetItCook")
-        XCTAssertEqual(AccessibilityNotificationPolicy.title, "Accessibility Permission Required")
-        XCTAssertEqual(AccessibilityNotificationPolicy.body, "Click here to grant Accessibility permission.")
-
-        // macOS 27+ uses com.apple.preference.security?Privacy_AccessibilityApps because
-        // Privacy_Accessibility opens "System & App Protection Override" and
-        // com.apple.settings.PrivacySecurity.extension?Privacy_AccessibilityApps drops the anchor
-        // when System Settings switches from another open pane.
+        XCTAssertEqual(AccessibilityNotificationPolicy.title, "LetItCook needs input control")
         for version in [27, 28] {
             XCTAssertEqual(
                 AccessibilityNotificationPolicy.settingsURLString(macOSMajorVersion: version),
-                "x-apple.systempreferences:com.apple.preference.security?Privacy_AccessibilityApps"
+                "x-apple.systempreferences:com.apple.preference.security"
             )
             XCTAssertEqual(
                 AccessibilityNotificationPolicy.settingsURL(macOSMajorVersion: version).absoluteString,
-                "x-apple.systempreferences:com.apple.preference.security?Privacy_AccessibilityApps"
+                "x-apple.systempreferences:com.apple.preference.security"
             )
             XCTAssertFalse(
                 AccessibilityNotificationPolicy.shouldRequestSystemAccessibilityPrompt(macOSMajorVersion: version),
@@ -235,19 +229,13 @@ final class AccessibilityNotificationTests: XCTestCase {
             .showManualFallback
         )
         let macOS27Fallback = AccessibilityNotificationPolicy.manualFallbackLines(macOSMajorVersion: 27).joined(separator: "\n")
-        XCTAssertTrue(macOS27Fallback.contains("Manual fallback:"))
-        XCTAssertTrue(macOS27Fallback.contains("System Settings → Privacy & Security → Accessibility"))
-        XCTAssertTrue(macOS27Fallback.contains(AccessibilityNotificationPolicy.macOS27SettingsURLString))
-        XCTAssertFalse(macOS27Fallback.hasSuffix("?Privacy_Accessibility\""))
+        XCTAssertTrue(macOS27Fallback.contains("designated assistive apps"))
+        XCTAssertTrue(macOS27Fallback.contains("cannot request new access"))
+        XCTAssertFalse(macOS27Fallback.contains("Enable LetItCook"))
 
         let legacyFallback = AccessibilityNotificationPolicy.manualFallbackLines(macOSMajorVersion: 15).joined(separator: "\n")
         XCTAssertTrue(legacyFallback.contains("Manual fallback:"))
         XCTAssertTrue(legacyFallback.contains(AccessibilityNotificationPolicy.legacySettingsURLString))
-
-        let rootFallback = AccessibilityNotificationPolicy.privacySecurityFallbackLines.joined(separator: "\n")
-        XCTAssertTrue(rootFallback.contains("Manual fallback"))
-        XCTAssertTrue(rootFallback.contains("Privacy & Security"))
-        XCTAssertTrue(rootFallback.contains("Accessibility"))
     }
 
     func testOpensSettingsOnlyWhenNotificationIsClicked() {
