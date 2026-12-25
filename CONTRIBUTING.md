@@ -59,3 +59,24 @@ node scripts/probe/probe.mjs /tmp/letitcook-probe --seconds 48
 ```
 
 Keep tapping letters while the screen is dark. It needs Google Chrome, and it needs the Accessibility permission for the debug build. Without an Android emulator and iOS simulators, add `--targets chrome`.
+
+### Checking input access on macOS 27.3 and later
+
+[Apple documents the split](https://support.apple.com/en-us/148830) between designated assistive technologies and other apps. The local ad-hoc build has no assistive-technology entitlement. Changing the signing certificate or adding an Info.plist description alone does not confer the designation. Check eligibility with Apple before pursuing [managed capabilities](https://developer.apple.com/help/account/reference/provisioning-with-managed-capabilities).
+
+Run the exact bundle you built when comparing it with Homebrew. These commands inspect its identity and run the existing non-prompting preflight.
+
+```sh
+app=.build/release/LetItCook.app
+codesign -d -r- "$app"
+codesign -d --entitlements - "$app"
+"$app/Contents/MacOS/letitcook" status
+```
+
+The macOS 27.3 SDK distinguishes three checks.
+
+- `CGPreflightPostEventAccess()` checks event synthesis. Setup polls this value and advances to the optional trial when it becomes true.
+- `AXIsProcessTrusted()` can return true for access to just one app. The target option for `AXIsProcessTrustedWithOptions` scopes checks to named apps. Neither establishes system-wide input filtering.
+- The PIN lock uses an active Core Graphics event tap. Input Monitoring alone covers listening and cannot establish that the filter can suppress input.
+
+For a full verification, record a fresh user-authorized transition from missing access to the trial prompt in the same setup process. Check actual input blocking separately in a supervised trial. A delivered notification, a Settings window, or a successful preflight alone cannot verify all three steps.

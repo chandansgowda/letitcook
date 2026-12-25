@@ -224,7 +224,7 @@ enum Commands {
         } else {
             AccessibilityNotifier.stopExisting(cleanNotifications: true)
         }
-        print("   Allowed.\n")
+        print("   \(AccessibilityNotificationPolicy.preflightSummary("granted"))\n")
 
         print("3. Try it for 30 seconds? It unlocks by itself, or with your PIN. [Y/n] ", terminator: "")
         guard readLine()?.lowercased().hasPrefix("n") == false else { print("\nAll set. Run `letitcook` when you leave."); return }
@@ -250,7 +250,7 @@ enum Commands {
         print("Lid closed:   \(Power.lidSleepDisabled ? "keeps running" : "sleeps")")
         if Power.lidSleepDisabled, Store.running == nil { print("              Left over from before? Fix with: sudo pmset -a disablesleep 0") }
         print("PIN:          \(Store.pin == nil ? "not set" : "set")")
-        print("Permission:   \(ask("__check") == "granted" ? "granted" : "missing, run `letitcook setup`")")
+        print("Permission:   \(AccessibilityNotificationPolicy.preflightSummary(ask("__check")))")
     }
 
     static func stop() {

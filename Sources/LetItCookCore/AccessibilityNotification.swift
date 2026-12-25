@@ -10,7 +10,7 @@ public enum AccessibilityNotificationPolicy {
     public static var body: String {
         shouldRequestSystemAccessibilityPrompt()
             ? "Click to open Accessibility settings."
-            : "Review Privacy & Security. This build cannot request new access. See Terminal for details."
+            : "Review Privacy & Security. Setup checks existing access only. See Terminal for details."
     }
 
     /// On macOS 14–26, `Privacy_Accessibility` opens System Settings > Privacy & Security > Accessibility.
@@ -45,13 +45,28 @@ public enum AccessibilityNotificationPolicy {
         macOSMajorVersion < 27
     }
 
-    public static func manualFallbackLines(macOSMajorVersion: Int = currentMacOSMajorVersion) -> [String] {
+    /// The bundled helper checks event posting. Only the lock session creates the active filter.
+    public static func preflightSummary(_ reply: String?) -> String {
+        switch reply {
+        case "granted": return "Event posting allowed. Input filtering remains unverified."
+        case "missing": return "Event posting unavailable. Run `letitcook setup` for details."
+        default: return "Could not check event posting. Check the app path and signature."
+        }
+    }
+
+    public static func manualFallbackLines(
+        macOSMajorVersion: Int = currentMacOSMajorVersion,
+        macOSMinorVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.minorVersion
+    ) -> [String] {
         guard shouldRequestSystemAccessibilityPrompt(macOSMajorVersion: macOSMajorVersion) else {
+            let guidance = macOSMajorVersion == 27 && macOSMinorVersion < 3
+                ? "   Review Device Control and Data Access."
+                : "   Accessibility lists designated assistive apps only. This build lacks that entitlement."
             return [
-                "   Review System Settings → Privacy & Security manually.",
-                "   On macOS 27.3+, Accessibility lists designated assistive apps only.",
-                "   This build cannot request new access on macOS 27. If you have no existing grant,",
-                "   press Ctrl-C to stop. Use an already authorized build if available.",
+                "   Open System Settings → Privacy & Security.",
+                guidance,
+                "   Setup checks existing access only. If missing, press Ctrl-C to stop.",
+                "   Use an authorized copy or run `letitcook --apple-lock` for Apple's lock screen.",
             ]
         }
         return [

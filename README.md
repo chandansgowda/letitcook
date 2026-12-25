@@ -30,6 +30,18 @@ letitcook          # every time you leave
 
 **To unlock,** press any key, then touch the Touch ID sensor or type your PIN. Forgot it? Press L and use your Mac password. Brightness, sound and windows go back to how you left them.
 
+## Input permissions for the PIN lock
+
+Use the same copy of LetItCook for setup and locking. If you have both Homebrew and a local build, check the app path printed by setup when access is missing.
+
+- **macOS 14–26** — Run `letitcook setup`. Click the notification or open **System Settings → Privacy & Security → Accessibility** manually and enable LetItCook. Leave setup running while you make the change.
+- **macOS 27.0–27.2** — Review **Privacy & Security → Device Control and Data Access**. This build checks existing access and opens Privacy & Security from the notification. It does not initiate a new authorization request on macOS 27.
+- **macOS 27.3 and later** — [Apple reserves the Accessibility list for designated assistive technologies](https://support.apple.com/en-us/148830). The current `./build.sh` output is ad-hoc signed and carries no Apple-approved assistive-technology entitlement. It therefore has no expected toggle on that page. Changing the signing certificate alone cannot supply that entitlement. Apple routes other apps to **System & App Protection Override**, which LetItCook does not request.
+
+If access is unavailable on macOS 27, press **Ctrl-C** to exit setup. Use an already authorized copy if available, or run `letitcook --apple-lock` to use the macOS lock screen. Agents cannot interact with apps behind that screen.
+
+Setup polls for event-posting access and advances to the optional trial when the check succeeds. The check alone cannot verify keyboard and mouse blocking. Fresh authorization and automatic continuation remain unverified on macOS 27.4.
+
 ## Commands
 
 | Command | What it does | Agents can click in any app |
@@ -67,8 +79,7 @@ It stops family, friends and colleagues, **not a skilled attacker**. Use `letitc
 
 | Problem | Fix |
 | --- | --- |
-| Permission is missing after an update | On macOS 14–26 run `letitcook setup`, then click the notification or enable LetItCook manually in **System Settings → Privacy & Security → Accessibility**. Check the app path printed by setup. Ad-hoc builds can have different signing identities. |
-| No LetItCook toggle on macOS 27 | [Apple split these settings in 27.3](https://developer.apple.com/news/?id=oqng0zjk). Accessibility is reserved for designated assistive apps. The notification opens Privacy & Security for review. Setup checks for existing access and does not request System & App Protection Override. Without existing access, press Ctrl-C and use a previously authorized build if available. |
+| Permission is missing after an update | Ad-hoc builds can have different signing identities. Check the app path and follow the [instructions for your macOS version](#input-permissions-for-the-pin-lock). |
 | Stuck on the lock | Click the Touch ID or power button and use your Mac password. |
 | Brightness or sound is wrong after a restart | Run `letitcook stop`. |
 | Mac stays awake with the lid closed | Run `sudo pmset -a disablesleep 0`. |

@@ -126,6 +126,14 @@ final class SessionTests: XCTestCase {
 }
 
 final class AccessibilityNotificationTests: XCTestCase {
+    func testPreflightDistinguishesMissingAccessFromHelperFailure() {
+        let summary = AccessibilityNotificationPolicy.preflightSummary
+        XCTAssertTrue(summary("granted").contains("Input filtering remains unverified"))
+        XCTAssertTrue(summary("missing").contains("Event posting unavailable"))
+        XCTAssertTrue(summary(nil).contains("Could not check"))
+        XCTAssertEqual(summary("unexpected"), summary(nil))
+    }
+
     func testContentAndSettingsURLMatchSpecification() {
         XCTAssertEqual(AccessibilityNotificationPolicy.appName, "LetItCook")
         XCTAssertEqual(AccessibilityNotificationPolicy.title, "LetItCook needs input control")
@@ -228,9 +236,17 @@ final class AccessibilityNotificationTests: XCTestCase {
             ),
             .showManualFallback
         )
-        let macOS27Fallback = AccessibilityNotificationPolicy.manualFallbackLines(macOSMajorVersion: 27).joined(separator: "\n")
+        let earlier = AccessibilityNotificationPolicy.manualFallbackLines(
+            macOSMajorVersion: 27, macOSMinorVersion: 2
+        ).joined(separator: "\n")
+        XCTAssertTrue(earlier.contains("Device Control and Data Access"))
+        XCTAssertFalse(earlier.contains("designated assistive apps"))
+
+        let macOS27Fallback = AccessibilityNotificationPolicy.manualFallbackLines(
+            macOSMajorVersion: 27, macOSMinorVersion: 3
+        ).joined(separator: "\n")
         XCTAssertTrue(macOS27Fallback.contains("designated assistive apps"))
-        XCTAssertTrue(macOS27Fallback.contains("cannot request new access"))
+        XCTAssertTrue(macOS27Fallback.contains("checks existing access only"))
         XCTAssertFalse(macOS27Fallback.contains("Enable LetItCook"))
 
         let legacyFallback = AccessibilityNotificationPolicy.manualFallbackLines(macOSMajorVersion: 15).joined(separator: "\n")
