@@ -8,11 +8,14 @@ public enum AccessibilityNotificationPolicy {
     public static let identifier = identifierPrefix
     public static let title = "LetItCook needs input control"
     public static var body: String {
-        shouldRequestSystemAccessibilityPrompt()
-            ? "Click to open Accessibility settings."
-            : "Review Privacy & Security. Setup checks existing access only. See Terminal for details."
+        if shouldRequestSystemAccessibilityPrompt() { return "Click to open Accessibility settings." }
+        return settingsURL() == privacySecurityRootURL
+            ? "Review Privacy & Security. Setup checks existing access only."
+            : "Click to review Accessibility. Only designated assistive apps appear there."
     }
 
+    /// Best-effort System Settings anchor observed on macOS 27.4. This never requests access.
+    public static let designatedAppsURLString = "x-apple.systempreferences:com.apple.preference.security?Privacy_AccessibilityApps"
     /// On macOS 14–26, `Privacy_Accessibility` opens System Settings > Privacy & Security > Accessibility.
     public static let legacySettingsURLString = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
     /// Fallback root pane if direct sub-pane navigation is ever unsupported.
@@ -31,12 +34,21 @@ public enum AccessibilityNotificationPolicy {
         candidate == identifierPrefix || candidate.hasPrefix("\(identifierPrefix).")
     }
 
-    public static func settingsURLString(macOSMajorVersion: Int = currentMacOSMajorVersion) -> String {
-        macOSMajorVersion >= 27 ? privacySecurityRootURLString : legacySettingsURLString
+    public static func settingsURLString(
+        macOSMajorVersion: Int = currentMacOSMajorVersion,
+        macOSMinorVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.minorVersion
+    ) -> String {
+        if macOSMajorVersion < 27 { return legacySettingsURLString }
+        // Never fall back to Privacy_Accessibility on 27+, where it can lead to Override.
+        if macOSMajorVersion == 27 && macOSMinorVersion < 3 { return privacySecurityRootURLString }
+        return designatedAppsURLString
     }
 
-    public static func settingsURL(macOSMajorVersion: Int = currentMacOSMajorVersion) -> URL {
-        URL(string: settingsURLString(macOSMajorVersion: macOSMajorVersion))!
+    public static func settingsURL(
+        macOSMajorVersion: Int = currentMacOSMajorVersion,
+        macOSMinorVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.minorVersion
+    ) -> URL {
+        URL(string: settingsURLString(macOSMajorVersion: macOSMajorVersion, macOSMinorVersion: macOSMinorVersion))!
     }
 
     /// On macOS 27+, `AXIsProcessTrustedWithOptions` triggers Apple's "System & App Protection Override"
@@ -61,7 +73,7 @@ public enum AccessibilityNotificationPolicy {
         guard shouldRequestSystemAccessibilityPrompt(macOSMajorVersion: macOSMajorVersion) else {
             let guidance = macOSMajorVersion == 27 && macOSMinorVersion < 3
                 ? "   Review Device Control and Data Access."
-                : "   Accessibility lists designated assistive apps only. This build lacks that entitlement."
+                : "   Select Accessibility. It lists designated assistive apps only. This build lacks that entitlement."
             return [
                 "   Open System Settings → Privacy & Security.",
                 guidance,

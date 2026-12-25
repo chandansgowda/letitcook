@@ -149,15 +149,14 @@ final class AccessibilityNotificationTests: XCTestCase {
     func testContentAndSettingsURLMatchSpecification() {
         XCTAssertEqual(AccessibilityNotificationPolicy.appName, "LetItCook")
         XCTAssertEqual(AccessibilityNotificationPolicy.title, "LetItCook needs input control")
-        for version in [27, 28] {
-            XCTAssertEqual(
-                AccessibilityNotificationPolicy.settingsURLString(macOSMajorVersion: version),
-                "x-apple.systempreferences:com.apple.preference.security"
+        for (version, minor) in [(27, 0), (27, 2), (27, 3), (27, 4), (28, 0)] {
+            let url = AccessibilityNotificationPolicy.settingsURL(
+                macOSMajorVersion: version, macOSMinorVersion: minor
             )
-            XCTAssertEqual(
-                AccessibilityNotificationPolicy.settingsURL(macOSMajorVersion: version).absoluteString,
-                "x-apple.systempreferences:com.apple.preference.security"
-            )
+            let root = "x-apple.systempreferences:com.apple.preference.security"
+            let expected = version == 27 && minor < 3 ? root : root + "?Privacy_AccessibilityApps"
+            XCTAssertEqual(url.absoluteString, expected)
+            XCTAssertNotEqual(url.absoluteString, AccessibilityNotificationPolicy.legacySettingsURLString)
             XCTAssertFalse(
                 AccessibilityNotificationPolicy.shouldRequestSystemAccessibilityPrompt(macOSMajorVersion: version),
                 "must never trigger System & App Protection Override prompt on macOS \(version)"

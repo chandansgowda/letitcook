@@ -197,7 +197,7 @@ enum Commands {
                     showFallback()
                 case "clicked":
                     lastReportedStatus = status
-                    print("   Opening System Settings → Privacy & Security → Accessibility…")
+                    print("   Requested Privacy & Security → Accessibility. If only Privacy & Security opens, select Accessibility.")
                 case "clicked-fallback":
                     lastReportedStatus = status
                     showFallback()
