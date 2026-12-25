@@ -270,6 +270,11 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
         }
     }
 
+    enum NavigationOutcome {
+        case openedAccessibility
+        case openedPrivacySecurityFallback
+    }
+
     func userNotificationCenter(
         _: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
@@ -282,34 +287,48 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
         )
         if shouldOpen {
             handlingClick = true
-            writeStatus("clicked")
-            Self.openAccessibilitySettings()
+            switch Self.openAccessibilitySettings() {
+            case .openedAccessibility:
+                writeStatus("clicked")
+            case .openedPrivacySecurityFallback:
+                writeStatus("clicked-fallback")
+            }
         }
         completionHandler()
 
         switch mode {
         case .launchActivation:
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { exit(0) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { exit(0) }
         case .setupWatch(_, let callerPID):
             let callerRunning = callerPID.map { Self.isProcessAlive($0) } ?? false
             if !callerRunning {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in shutdown(code: 0) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [self] in shutdown(code: 0) }
             }
         }
     }
 
-    static func openAccessibilitySettings() {
-        let url = AccessibilityNotificationPolicy.settingsURL
-        let opened: Bool
+    @discardableResult
+    static func openAccessibilitySettings() -> NavigationOutcome {
+        let targetURL = AccessibilityNotificationPolicy.settingsURL()
+        if openURLOnMainThread(targetURL) {
+            Store.log("opened Accessibility settings (\(targetURL.absoluteString)) from notification click")
+            return .openedAccessibility
+        }
+
+        // Direct sub-pane deep link was unsupported; open top-level Privacy & Security instead.
+        let fallbackURL = AccessibilityNotificationPolicy.privacySecurityRootURL
+        if !openURLOnMainThread(fallbackURL) {
+            Commands.run("/usr/bin/open", [fallbackURL.absoluteString])
+        }
+        Store.log("direct Accessibility deep link unsupported; opened Privacy & Security root (\(fallbackURL.absoluteString))")
+        return .openedPrivacySecurityFallback
+    }
+
+    private static func openURLOnMainThread(_ url: URL) -> Bool {
         if Thread.isMainThread {
-            opened = NSWorkspace.shared.open(url)
-        } else {
-            opened = DispatchQueue.main.sync { NSWorkspace.shared.open(url) }
+            return NSWorkspace.shared.open(url)
         }
-        if !opened {
-            Commands.run("/usr/bin/open", [url.absoluteString])
-        }
-        Store.log("opened Accessibility settings from notification click")
+        return DispatchQueue.main.sync { NSWorkspace.shared.open(url) }
     }
 
     // MARK: Lifecycle & Cleanup
