@@ -130,13 +130,42 @@ final class AccessibilityNotificationTests: XCTestCase {
         XCTAssertEqual(AccessibilityNotificationPolicy.appName, "LetItCook")
         XCTAssertEqual(AccessibilityNotificationPolicy.title, "Accessibility Permission Required")
         XCTAssertEqual(AccessibilityNotificationPolicy.body, "Click here to grant Accessibility permission.")
+
+        // macOS 27+ uses Privacy_AccessibilityApps because Privacy_Accessibility opens
+        // "System & App Protection Override" on macOS 27.
+        for version in [27, 28] {
+            XCTAssertEqual(
+                AccessibilityNotificationPolicy.settingsURLString(macOSMajorVersion: version),
+                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AccessibilityApps"
+            )
+            XCTAssertEqual(
+                AccessibilityNotificationPolicy.settingsURL(macOSMajorVersion: version).absoluteString,
+                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AccessibilityApps"
+            )
+            XCTAssertFalse(
+                AccessibilityNotificationPolicy.shouldRequestSystemAccessibilityPrompt(macOSMajorVersion: version),
+                "must never trigger System & App Protection Override prompt on macOS \(version)"
+            )
+        }
+
+        // macOS 14–26 use Privacy_Accessibility on the PrivacySecurity extension.
+        for version in [14, 15, 26] {
+            XCTAssertEqual(
+                AccessibilityNotificationPolicy.settingsURLString(macOSMajorVersion: version),
+                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+            )
+            XCTAssertEqual(
+                AccessibilityNotificationPolicy.settingsURL(macOSMajorVersion: version).absoluteString,
+                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+            )
+            XCTAssertTrue(
+                AccessibilityNotificationPolicy.shouldRequestSystemAccessibilityPrompt(macOSMajorVersion: version)
+            )
+        }
+
         XCTAssertEqual(
-            AccessibilityNotificationPolicy.settingsURLString,
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-        )
-        XCTAssertEqual(
-            AccessibilityNotificationPolicy.settingsURL.absoluteString,
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+            AccessibilityNotificationPolicy.privacySecurityRootURL.absoluteString,
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
         )
     }
 
@@ -208,9 +237,17 @@ final class AccessibilityNotificationTests: XCTestCase {
             ),
             .showManualFallback
         )
-        let joined = AccessibilityNotificationPolicy.manualFallbackLines.joined(separator: "\n")
-        XCTAssertTrue(joined.contains("System Settings → Privacy & Security → Accessibility"))
-        XCTAssertTrue(joined.contains(AccessibilityNotificationPolicy.settingsURLString))
+        let macOS27Fallback = AccessibilityNotificationPolicy.manualFallbackLines(macOSMajorVersion: 27).joined(separator: "\n")
+        XCTAssertTrue(macOS27Fallback.contains("System Settings → Privacy & Security → Accessibility"))
+        XCTAssertTrue(macOS27Fallback.contains(AccessibilityNotificationPolicy.macOS27SettingsURLString))
+        XCTAssertFalse(macOS27Fallback.hasSuffix("?Privacy_Accessibility\""))
+
+        let legacyFallback = AccessibilityNotificationPolicy.manualFallbackLines(macOSMajorVersion: 15).joined(separator: "\n")
+        XCTAssertTrue(legacyFallback.contains(AccessibilityNotificationPolicy.legacySettingsURLString))
+
+        let rootFallback = AccessibilityNotificationPolicy.privacySecurityFallbackLines.joined(separator: "\n")
+        XCTAssertTrue(rootFallback.contains("Privacy & Security"))
+        XCTAssertTrue(rootFallback.contains("Accessibility"))
     }
 
     func testOpensSettingsOnlyWhenNotificationIsClicked() {
