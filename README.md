@@ -22,6 +22,8 @@ One command keeps your Mac awake, turns off the screen light and sound, and lock
 
 ## Get started
 
+**On macOS 27.3 or later**, the PIN lock needs existing input access. If you’re setting up a new build, see [input permissions](#input-permissions-for-the-pin-lock) before relying on the PIN lock.
+
 ```bash
 brew install chandansgowda/tap/letitcook
 letitcook setup    # choose a PIN and check input control access
@@ -32,15 +34,28 @@ letitcook          # every time you leave
 
 ## Input permissions for the PIN lock
 
+When input access is missing, each run of `letitcook setup` can send a fresh **LetItCook needs input control** notification. Click it to open System Settings, or follow the instructions in Terminal if notifications are disabled.
+
 Use the same copy of LetItCook for setup and locking. If you have both Homebrew and a local build, check the app path printed by setup when access is missing.
 
 - **macOS 14–26** — Run `letitcook setup`. Click the notification or open **System Settings → Privacy & Security → Accessibility** manually and enable LetItCook. Leave setup running while you make the change.
 - **macOS 27.0–27.2** — Review **Privacy & Security → Device Control and Data Access**. This build checks existing access and opens Privacy & Security from the notification. It does not initiate a new authorization request on macOS 27.
-- **macOS 27.3 and later** — Clicking the notification tries to open **Privacy & Security → Accessibility** directly. If Settings ignores the link, select Accessibility manually. [Apple reserves the Accessibility list for designated assistive technologies](https://support.apple.com/en-us/148830). The current `./build.sh` output is ad-hoc signed and carries no Apple-approved assistive-technology entitlement. It therefore has no expected toggle on that page. Changing the signing certificate alone cannot supply that entitlement. Apple routes other apps to **System & App Protection Override**, which LetItCook does not request.
+- **macOS 27.3 and later** — Clicking the notification tries to open **Privacy & Security → Accessibility** directly. If Settings ignores the link, select Accessibility manually. [Apple reserves the Accessibility list for designated assistive technologies](https://support.apple.com/en-us/148830). The current `./build.sh` output is ad-hoc signed and carries no Apple-approved assistive-technology entitlement. That’s why the page can open without showing a LetItCook toggle. Changing the signing certificate alone cannot supply that entitlement. Apple routes other apps to **System & App Protection Override**, which LetItCook does not request.
 
 If access is unavailable on macOS 27, press **Ctrl-C** to exit setup. Use an already authorized copy if available, or run `letitcook --apple-lock` to use the macOS lock screen. Agents cannot interact with apps behind that screen.
 
-Setup polls for event-posting access and advances to the optional trial when the check succeeds. The check alone cannot verify keyboard and mouse blocking. Fresh authorization and automatic continuation remain unverified on macOS 27.4.
+Setup polls for event-posting access and advances to the optional trial when the check succeeds. The check alone cannot verify keyboard and mouse blocking. On macOS 27.4, we verified five consecutive notifications and direct navigation to Accessibility. Fresh authorization and automatic continuation after a new grant remain unverified.
+
+### Running a local build
+
+From the repository root, run the bundled executable explicitly so your shell doesn’t select an installed Homebrew copy.
+
+```bash
+./build.sh
+app=.build/release/LetItCook.app
+"$app/Contents/MacOS/letitcook" status
+"$app/Contents/MacOS/letitcook" setup
+```
 
 ## Commands
 
@@ -49,7 +64,7 @@ Setup polls for event-posting access and advances to the optional trial when the
 | `letitcook` | Locks with your PIN or Touch ID. Keep the lid open. | Yes |
 | `letitcook --apple-lock` | Locks with Apple's own lock screen. | No |
 | `letitcook --lid` | Keeps running with the lid closed, on Apple's lock. Asks for your Mac password. | No |
-| `letitcook setup` | Changes the PIN or grants the permission. | |
+| `letitcook setup` | Sets or keeps your PIN and checks input access. | |
 | `letitcook status` | Shows what's on right now. | |
 | `letitcook stop` | Stops, and leaves the Mac on Apple's lock. Works from your phone. | |
 
@@ -79,12 +94,13 @@ It stops family, friends and colleagues, **not a skilled attacker**. Use `letitc
 
 | Problem | Fix |
 | --- | --- |
+| No setup banner | Check Notification Center and **System Settings → Notifications → LetItCook**. If setup reports an invalid signature, rebuild the local app with `./build.sh` or reinstall a trusted copy. |
 | Permission is missing after an update | Ad-hoc builds can have different signing identities. Check the app path and follow the [instructions for your macOS version](#input-permissions-for-the-pin-lock). |
 | Stuck on the lock | Click the Touch ID or power button and use your Mac password. |
 | Brightness or sound is wrong after a restart | Run `letitcook stop`. |
 | Mac stays awake with the lid closed | Run `sudo pmset -a disablesleep 0`. |
 
-For anything else, open an issue with the end of `~/Library/Application Support/letitcook/letitcook.log`.
+For anything else, include relevant lines from `~/Library/Application Support/letitcook/letitcook.log` in your issue. Redact usernames and personal paths before posting.
 
 ## Uninstall
 
