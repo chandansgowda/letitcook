@@ -131,16 +131,18 @@ final class AccessibilityNotificationTests: XCTestCase {
         XCTAssertEqual(AccessibilityNotificationPolicy.title, "Accessibility Permission Required")
         XCTAssertEqual(AccessibilityNotificationPolicy.body, "Click here to grant Accessibility permission.")
 
-        // macOS 27+ uses Privacy_AccessibilityApps because Privacy_Accessibility opens
-        // "System & App Protection Override" on macOS 27.
+        // macOS 27+ uses com.apple.preference.security?Privacy_AccessibilityApps because
+        // Privacy_Accessibility opens "System & App Protection Override" and
+        // com.apple.settings.PrivacySecurity.extension?Privacy_AccessibilityApps drops the anchor
+        // when System Settings switches from another open pane.
         for version in [27, 28] {
             XCTAssertEqual(
                 AccessibilityNotificationPolicy.settingsURLString(macOSMajorVersion: version),
-                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AccessibilityApps"
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_AccessibilityApps"
             )
             XCTAssertEqual(
                 AccessibilityNotificationPolicy.settingsURL(macOSMajorVersion: version).absoluteString,
-                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AccessibilityApps"
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_AccessibilityApps"
             )
             XCTAssertFalse(
                 AccessibilityNotificationPolicy.shouldRequestSystemAccessibilityPrompt(macOSMajorVersion: version),
@@ -148,15 +150,15 @@ final class AccessibilityNotificationTests: XCTestCase {
             )
         }
 
-        // macOS 14–26 use Privacy_Accessibility on the PrivacySecurity extension.
+        // macOS 14–26 use com.apple.preference.security?Privacy_Accessibility.
         for version in [14, 15, 26] {
             XCTAssertEqual(
                 AccessibilityNotificationPolicy.settingsURLString(macOSMajorVersion: version),
-                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
             )
             XCTAssertEqual(
                 AccessibilityNotificationPolicy.settingsURL(macOSMajorVersion: version).absoluteString,
-                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
             )
             XCTAssertTrue(
                 AccessibilityNotificationPolicy.shouldRequestSystemAccessibilityPrompt(macOSMajorVersion: version)
@@ -165,7 +167,7 @@ final class AccessibilityNotificationTests: XCTestCase {
 
         XCTAssertEqual(
             AccessibilityNotificationPolicy.privacySecurityRootURL.absoluteString,
-            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
+            "x-apple.systempreferences:com.apple.preference.security"
         )
     }
 
@@ -175,8 +177,7 @@ final class AccessibilityNotificationTests: XCTestCase {
                 AccessibilityNotificationPolicy.decide(
                     accessibilityGranted: true,
                     authorization: auth,
-                    sentInSession: false,
-                    activeNotificationIDs: []
+                    sentInSession: false
                 ),
                 .skipAlreadyGranted
             )
@@ -188,20 +189,20 @@ final class AccessibilityNotificationTests: XCTestCase {
             AccessibilityNotificationPolicy.decide(
                 accessibilityGranted: false,
                 authorization: .notDetermined,
-                sentInSession: false,
-                activeNotificationIDs: []
+                sentInSession: false
             ),
             .requestAuthorization
         )
     }
 
-    func testSendsOnceAndPreventsDuplicatesAcrossPollingAndRepeatedSetup() {
+    func testAllowsOneNotificationPerSetupInvocationAndPreventsInSessionDuplicates() {
+        // Each new `letitcook setup` invocation starts with sentInSession == false and must
+        // schedule one fresh notification, even if an earlier run previously delivered one.
         XCTAssertEqual(
             AccessibilityNotificationPolicy.decide(
                 accessibilityGranted: false,
                 authorization: .authorized,
-                sentInSession: false,
-                activeNotificationIDs: ["unrelated"]
+                sentInSession: false
             ),
             .sendNotification
         )
@@ -209,22 +210,19 @@ final class AccessibilityNotificationTests: XCTestCase {
             AccessibilityNotificationPolicy.decide(
                 accessibilityGranted: false,
                 authorization: .authorized,
-                sentInSession: true,
-                activeNotificationIDs: []
+                sentInSession: true
             ),
             .skipDuplicate,
             "polling in the same setup session must not send duplicate notifications"
         )
-        XCTAssertEqual(
-            AccessibilityNotificationPolicy.decide(
-                accessibilityGranted: false,
-                authorization: .authorized,
-                sentInSession: false,
-                activeNotificationIDs: [AccessibilityNotificationPolicy.identifier]
-            ),
-            .skipDuplicate,
-            "repeated setup while notification is still active must not send duplicate notifications"
-        )
+
+        let id1 = AccessibilityNotificationPolicy.makeRequestIdentifier(sessionID: "run-1")
+        let id2 = AccessibilityNotificationPolicy.makeRequestIdentifier(sessionID: "run-2")
+        XCTAssertNotEqual(id1, id2)
+        XCTAssertTrue(AccessibilityNotificationPolicy.isAccessibilityNotificationIdentifier(id1))
+        XCTAssertTrue(AccessibilityNotificationPolicy.isAccessibilityNotificationIdentifier(id2))
+        XCTAssertTrue(AccessibilityNotificationPolicy.isAccessibilityNotificationIdentifier(AccessibilityNotificationPolicy.identifier))
+        XCTAssertFalse(AccessibilityNotificationPolicy.isAccessibilityNotificationIdentifier("other.notification"))
     }
 
     func testManualFallbackWhenNotificationPermissionIsDenied() {
@@ -232,20 +230,22 @@ final class AccessibilityNotificationTests: XCTestCase {
             AccessibilityNotificationPolicy.decide(
                 accessibilityGranted: false,
                 authorization: .denied,
-                sentInSession: false,
-                activeNotificationIDs: []
+                sentInSession: false
             ),
             .showManualFallback
         )
         let macOS27Fallback = AccessibilityNotificationPolicy.manualFallbackLines(macOSMajorVersion: 27).joined(separator: "\n")
+        XCTAssertTrue(macOS27Fallback.contains("Manual fallback:"))
         XCTAssertTrue(macOS27Fallback.contains("System Settings → Privacy & Security → Accessibility"))
         XCTAssertTrue(macOS27Fallback.contains(AccessibilityNotificationPolicy.macOS27SettingsURLString))
         XCTAssertFalse(macOS27Fallback.hasSuffix("?Privacy_Accessibility\""))
 
         let legacyFallback = AccessibilityNotificationPolicy.manualFallbackLines(macOSMajorVersion: 15).joined(separator: "\n")
+        XCTAssertTrue(legacyFallback.contains("Manual fallback:"))
         XCTAssertTrue(legacyFallback.contains(AccessibilityNotificationPolicy.legacySettingsURLString))
 
         let rootFallback = AccessibilityNotificationPolicy.privacySecurityFallbackLines.joined(separator: "\n")
+        XCTAssertTrue(rootFallback.contains("Manual fallback"))
         XCTAssertTrue(rootFallback.contains("Privacy & Security"))
         XCTAssertTrue(rootFallback.contains("Accessibility"))
     }
@@ -253,22 +253,25 @@ final class AccessibilityNotificationTests: XCTestCase {
     func testOpensSettingsOnlyWhenNotificationIsClicked() {
         let defaultAction = "com.apple.UNNotificationDefaultActionIdentifier"
         let dismissAction = "com.apple.UNNotificationDismissActionIdentifier"
+        let sessionID = AccessibilityNotificationPolicy.makeRequestIdentifier(sessionID: "session-42")
 
-        XCTAssertTrue(
-            AccessibilityNotificationPolicy.shouldOpenSettings(
-                notificationIdentifier: AccessibilityNotificationPolicy.identifier,
-                actionIdentifier: defaultAction,
-                defaultActionIdentifier: defaultAction
+        for validID in [AccessibilityNotificationPolicy.identifier, sessionID] {
+            XCTAssertTrue(
+                AccessibilityNotificationPolicy.shouldOpenSettings(
+                    notificationIdentifier: validID,
+                    actionIdentifier: defaultAction,
+                    defaultActionIdentifier: defaultAction
+                )
             )
-        )
-        XCTAssertFalse(
-            AccessibilityNotificationPolicy.shouldOpenSettings(
-                notificationIdentifier: AccessibilityNotificationPolicy.identifier,
-                actionIdentifier: dismissAction,
-                defaultActionIdentifier: defaultAction
-            ),
-            "dismissing the notification must not open System Settings"
-        )
+            XCTAssertFalse(
+                AccessibilityNotificationPolicy.shouldOpenSettings(
+                    notificationIdentifier: validID,
+                    actionIdentifier: dismissAction,
+                    defaultActionIdentifier: defaultAction
+                ),
+                "dismissing the notification must not open System Settings"
+            )
+        }
         XCTAssertFalse(
             AccessibilityNotificationPolicy.shouldOpenSettings(
                 notificationIdentifier: "other.notification",

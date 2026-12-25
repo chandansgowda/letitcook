@@ -67,7 +67,7 @@ It stops family, friends and colleagues, **not a skilled attacker**. Use `letitc
 
 | Problem | Fix |
 | --- | --- |
-| Permission is missing after an update | Run `letitcook setup` again and click the notification (or open **System Settings → Privacy & Security → Accessibility** manually). macOS treats each version as a new app. |
+| Permission is missing after an update | Run `letitcook setup` again and click the notification to open **System Settings → Privacy & Security → Accessibility** (if notifications are disabled, open **System Settings → Privacy & Security → Accessibility** manually and switch on **LetItCook**). macOS treats each version as a new app. |
 | Stuck on the lock | Click the Touch ID or power button and use your Mac password. |
 | Brightness or sound is wrong after a restart | Run `letitcook stop`. |
 | Mac stays awake with the lid closed | Run `sudo pmset -a disablesleep 0`. |

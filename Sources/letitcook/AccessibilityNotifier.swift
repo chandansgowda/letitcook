@@ -10,6 +10,11 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
         case launchActivation
     }
 
+    enum NavigationOutcome {
+        case openedAccessibility
+        case openedPrivacySecurityFallback
+    }
+
     /// Idle grace period after the CLI exits so post-exit clicks respond immediately,
     /// with LaunchServices cold-launch handling clicks after this window as well.
     private static let postExitGraceSeconds: TimeInterval = 1800
@@ -24,7 +29,9 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
     }
 
     private let mode: Mode
+    private let sessionRequestID = AccessibilityNotificationPolicy.makeRequestIdentifier()
     private var sentInSession = false
+    private var schedulingInFlight = false
     private var reportedDenied = false
     private var asyncWorkInFlight = false
     private var handlingClick = false
@@ -45,6 +52,7 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
         let statusFile = FileManager.default.temporaryDirectory.appending(path: "letitcook-notify-status-\(UUID().uuidString)")
         let app = Bundle.main.bundleURL
         guard app.pathExtension == "app" else {
+            Store.log("notification unavailable: executable is not running from LetItCook.app bundle")
             try? Data("denied".utf8).write(to: statusFile, options: .atomic)
             return statusFile
         }
@@ -78,6 +86,7 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
     static func runSetupWatch(statusPath: String?, callerPID: pid_t?) -> Never {
         let statusURL = statusPath.map { URL(filePath: $0) }
         guard canUseNotifications else {
+            Store.log("notification unavailable: missing .app bundle or CFBundleIdentifier")
             if let statusURL { try? Data("denied".utf8).write(to: statusURL, options: .atomic) }
             exit(0)
         }
@@ -140,30 +149,54 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
             clearAccessibilityNotifications { [self] in shutdown(code: 0) }
             return
         }
+        guard !schedulingInFlight else { return }
 
         let center = UNUserNotificationCenter.current()
         asyncWorkInFlight = true
         center.getNotificationSettings { [self] settings in
-            center.getDeliveredNotifications { delivered in
-                center.getPendingNotificationRequests { pending in
+            center.getPendingNotificationRequests { pending in
+                center.getDeliveredNotifications { delivered in
+                    let stalePending = pending.map(\.identifier).filter(AccessibilityNotificationPolicy.isAccessibilityNotificationIdentifier)
+                    let staleDelivered = delivered.map(\.request.identifier).filter(AccessibilityNotificationPolicy.isAccessibilityNotificationIdentifier)
                     let auth = Self.mapAuthorization(settings)
-                    let activeIDs = Set(delivered.map(\.request.identifier) + pending.map(\.identifier))
+                    let bannersVisible = settings.alertSetting == .enabled && settings.alertStyle != .none
+
+                    if !self.reportedDenied || auth != .denied {
+                        Store.log(
+                            "notification state: auth=\(Self.describe(settings.authorizationStatus)), " +
+                            "alert=\(Self.describe(settings.alertSetting)), " +
+                            "notificationCenter=\(Self.describe(settings.notificationCenterSetting)), " +
+                            "style=\(Self.describe(settings.alertStyle)), " +
+                            "pending=\(stalePending.count)/\(pending.count), " +
+                            "delivered=\(staleDelivered.count)/\(delivered.count)"
+                        )
+                    }
+
                     DispatchQueue.main.async { [self] in
                         asyncWorkInFlight = false
                         let action = AccessibilityNotificationPolicy.decide(
                             accessibilityGranted: Permission.granted,
                             authorization: auth,
-                            sentInSession: sentInSession,
-                            activeNotificationIDs: activeIDs
+                            sentInSession: sentInSession || schedulingInFlight
                         )
-                        handleDecision(action)
+                        handleDecision(
+                            action,
+                            stalePendingIDs: stalePending,
+                            staleDeliveredIDs: staleDelivered,
+                            bannersVisible: bannersVisible
+                        )
                     }
                 }
             }
         }
     }
 
-    private func handleDecision(_ action: AccessibilityNotificationPolicy.Action) {
+    private func handleDecision(
+        _ action: AccessibilityNotificationPolicy.Action,
+        stalePendingIDs: [String],
+        staleDeliveredIDs: [String],
+        bannersVisible: Bool
+    ) {
         switch action {
         case .skipAlreadyGranted:
             writeStatus("already-granted")
@@ -173,16 +206,16 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
             if !reportedDenied {
                 reportedDenied = true
                 writeStatus("denied")
-                Store.log("notification permission unavailable or denied; using manual fallback")
+                Store.log("notification permission unavailable or denied; showing manual fallback")
             }
 
         case .skipDuplicate:
-            sentInSession = true
-            writeStatus("already-shown")
+            break
 
         case .requestAuthorization:
             writeStatus("asking")
             asyncWorkInFlight = true
+            Store.log("requesting UserNotifications authorization")
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [self] granted, error in
                 DispatchQueue.main.async { [self] in
                     asyncWorkInFlight = false
@@ -192,49 +225,98 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
                         return
                     }
                     if let error {
-                        Store.log("notification permission error: \(error.localizedDescription)")
+                        let nsError = error as NSError
+                        Store.log("notification authorization error [\(nsError.domain) \(nsError.code)]: \(error.localizedDescription)")
+                    } else {
+                        Store.log("notification authorization response: granted=\(granted)")
                     }
                     guard granted, error == nil else {
+                        reportedDenied = true
                         writeStatus("denied")
-                        Store.log("notification permission denied by user")
-                        shutdown(code: 0)
+                        return
                     }
-                    // Re-evaluate active notifications before posting to avoid duplicates.
                     evaluateAndNotify()
                 }
             }
 
         case .sendNotification:
-            postNotification()
+            postNotification(
+                stalePendingIDs: stalePendingIDs,
+                staleDeliveredIDs: staleDeliveredIDs,
+                bannersVisible: bannersVisible
+            )
         }
     }
 
-    private func postNotification() {
-        guard !sentInSession, !Permission.granted else { return }
-        sentInSession = true
+    private func postNotification(
+        stalePendingIDs: [String],
+        staleDeliveredIDs: [String],
+        bannersVisible: Bool
+    ) {
+        guard !sentInSession, !schedulingInFlight, !Permission.granted else { return }
+        schedulingInFlight = true
         asyncWorkInFlight = true
 
-        let content = UNMutableNotificationContent()
-        content.title = AccessibilityNotificationPolicy.title
-        content.body = AccessibilityNotificationPolicy.body
-        content.sound = .default
+        let center = UNUserNotificationCenter.current()
+        if !stalePendingIDs.isEmpty {
+            center.removePendingNotificationRequests(withIdentifiers: stalePendingIDs)
+        }
+        if !staleDeliveredIDs.isEmpty {
+            center.removeDeliveredNotifications(withIdentifiers: staleDeliveredIDs)
+        }
 
-        let request = UNNotificationRequest(
-            identifier: AccessibilityNotificationPolicy.identifier,
-            content: content,
-            trigger: nil
-        )
-
-        UNUserNotificationCenter.current().add(request) { [self] error in
-            DispatchQueue.main.async { [self] in
+        let delay: TimeInterval = (stalePendingIDs.isEmpty && staleDeliveredIDs.isEmpty) ? 0 : 0.08
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [self] in
+            guard !Permission.granted else {
+                schedulingInFlight = false
                 asyncWorkInFlight = false
+                writeStatus("already-granted")
+                clearAccessibilityNotifications { [self] in shutdown(code: 0) }
+                return
+            }
+
+            let content = UNMutableNotificationContent()
+            content.title = AccessibilityNotificationPolicy.title
+            content.body = AccessibilityNotificationPolicy.body
+            content.sound = .default
+
+            let request = UNNotificationRequest(
+                identifier: sessionRequestID,
+                content: content,
+                trigger: nil
+            )
+
+            center.add(request) { [self] error in
                 if let error {
-                    Store.log("failed to deliver Accessibility notification: \(error.localizedDescription)")
-                    writeStatus("denied")
-                    shutdown(code: 0)
-                } else {
-                    Store.log("delivered Accessibility permission notification")
-                    writeStatus("sent")
+                    let nsError = error as NSError
+                    DispatchQueue.main.async { [self] in
+                        schedulingInFlight = false
+                        asyncWorkInFlight = false
+                        Store.log("failed to schedule Accessibility notification [\(nsError.domain) \(nsError.code)]: \(error.localizedDescription)")
+                        writeStatus("failed")
+                    }
+                    return
+                }
+
+                DispatchQueue.main.async { [self] in
+                    schedulingInFlight = false
+                    asyncWorkInFlight = false
+                    sentInSession = true
+                    reportedDenied = false
+                    writeStatus(bannersVisible ? "sent" : "sent-quiet")
+                }
+
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [self] in
+                    center.getPendingNotificationRequests { pending in
+                        center.getDeliveredNotifications { delivered in
+                            let inPending = pending.contains { $0.identifier == self.sessionRequestID }
+                            let inDelivered = delivered.contains { $0.request.identifier == self.sessionRequestID }
+                            Store.log(
+                                "scheduled Accessibility notification id=\(self.sessionRequestID) " +
+                                "(inPending=\(inPending), inDelivered=\(inDelivered), bannersVisible=\(bannersVisible))"
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -256,6 +338,34 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
         }
     }
 
+    private static func describe(_ status: UNAuthorizationStatus) -> String {
+        switch status {
+        case .notDetermined: return "notDetermined"
+        case .denied: return "denied"
+        case .authorized: return "authorized"
+        case .provisional: return "provisional"
+        @unknown default: return "unknown(\(status.rawValue))"
+        }
+    }
+
+    private static func describe(_ setting: UNNotificationSetting) -> String {
+        switch setting {
+        case .notSupported: return "notSupported"
+        case .disabled: return "disabled"
+        case .enabled: return "enabled"
+        @unknown default: return "unknown(\(setting.rawValue))"
+        }
+    }
+
+    private static func describe(_ style: UNAlertStyle) -> String {
+        switch style {
+        case .none: return "none"
+        case .banner: return "banner"
+        case .alert: return "alert"
+        @unknown default: return "unknown(\(style.rawValue))"
+        }
+    }
+
     // MARK: UNUserNotificationCenterDelegate
 
     func userNotificationCenter(
@@ -263,16 +373,11 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        if notification.request.identifier == AccessibilityNotificationPolicy.identifier {
+        if AccessibilityNotificationPolicy.isAccessibilityNotificationIdentifier(notification.request.identifier) {
             completionHandler([.banner, .list, .sound])
         } else {
             completionHandler([])
         }
-    }
-
-    enum NavigationOutcome {
-        case openedAccessibility
-        case openedPrivacySecurityFallback
     }
 
     func userNotificationCenter(
@@ -344,7 +449,7 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
         if callerAlive {
             // If notifications were initially denied (or awaiting an earlier prompt) and the user
             // clicks Allow while setup is still running, deliver the notification automatically.
-            if reportedDenied, !sentInSession, !asyncWorkInFlight {
+            if reportedDenied, !sentInSession, !schedulingInFlight, !asyncWorkInFlight {
                 evaluateAndNotify()
             }
             return
@@ -354,6 +459,7 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
         if callerExitedAt == nil { callerExitedAt = Date() }
         if let exitedAt = callerExitedAt,
            !asyncWorkInFlight,
+           !schedulingInFlight,
            !handlingClick,
            Date().timeIntervalSince(exitedAt) >= Self.postExitGraceSeconds {
             shutdown(code: 0)
@@ -381,10 +487,15 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
     private func clearAccessibilityNotifications(completion: @escaping () -> Void) {
         guard Self.canUseNotifications else { completion(); return }
         let center = UNUserNotificationCenter.current()
-        let ids = [AccessibilityNotificationPolicy.identifier]
-        center.removePendingNotificationRequests(withIdentifiers: ids)
-        center.removeDeliveredNotifications(withIdentifiers: ids)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: completion)
+        center.getPendingNotificationRequests { pending in
+            center.getDeliveredNotifications { delivered in
+                let pendingIDs = pending.map(\.identifier).filter(AccessibilityNotificationPolicy.isAccessibilityNotificationIdentifier)
+                let deliveredIDs = delivered.map(\.request.identifier).filter(AccessibilityNotificationPolicy.isAccessibilityNotificationIdentifier)
+                if !pendingIDs.isEmpty { center.removePendingNotificationRequests(withIdentifiers: pendingIDs) }
+                if !deliveredIDs.isEmpty { center.removeDeliveredNotifications(withIdentifiers: deliveredIDs) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: completion)
+            }
+        }
     }
 
     private func writeStatus(_ status: String) {
@@ -419,7 +530,7 @@ final class AccessibilityNotifier: NSObject, NSApplicationDelegate, UNUserNotifi
             willPresent notification: UNNotification,
             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
         ) {
-            if notification.request.identifier == AccessibilityNotificationPolicy.identifier {
+            if AccessibilityNotificationPolicy.isAccessibilityNotificationIdentifier(notification.request.identifier) {
                 completionHandler([.banner, .list, .sound])
             } else {
                 completionHandler([])

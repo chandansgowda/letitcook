@@ -170,11 +170,17 @@ enum Commands {
                 case "sent":
                     lastReportedStatus = status
                     print("   Sent a notification: \"\(AccessibilityNotificationPolicy.title)\" — click it to open Accessibility settings.")
-                case "already-shown":
+                case "sent-quiet":
                     lastReportedStatus = status
-                    print("   Click the LetItCook notification in Notification Center to open Accessibility settings.")
+                    print("   Delivered notification to Notification Center (banner alerts are turned off for LetItCook).")
+                    for line in AccessibilityNotificationPolicy.manualFallbackLines() { print(line) }
                 case "denied":
                     lastReportedStatus = status
+                    print("   Notifications are disabled for LetItCook.")
+                    for line in AccessibilityNotificationPolicy.manualFallbackLines() { print(line) }
+                case "failed":
+                    lastReportedStatus = status
+                    print("   Couldn't display the LetItCook notification (see \(Store.logFile.path)).")
                     for line in AccessibilityNotificationPolicy.manualFallbackLines() { print(line) }
                 case "clicked":
                     lastReportedStatus = status

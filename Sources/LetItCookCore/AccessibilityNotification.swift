@@ -4,21 +4,32 @@ import Foundation
 /// Kept free of system calls so every scenario is unit tested.
 public enum AccessibilityNotificationPolicy {
     public static let appName = "LetItCook"
-    public static let identifier = "io.github.chandansgowda.letitcook.accessibility-permission"
+    public static let identifierPrefix = "io.github.chandansgowda.letitcook.accessibility-permission"
+    public static let identifier = identifierPrefix
     public static let title = "Accessibility Permission Required"
     public static let body = "Click here to grant Accessibility permission."
 
     /// On macOS 27+, `Privacy_Accessibility` was renamed to "System & App Protection Override",
-    /// while `Privacy_AccessibilityApps` opens System Settings > Privacy & Security > Accessibility.
-    public static let macOS27SettingsURLString = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AccessibilityApps"
+    /// while `Privacy_AccessibilityApps` via `com.apple.preference.security` uses System Settings'
+    /// deferred anchor router to open System Settings > Privacy & Security > Accessibility directly
+    /// regardless of which pane System Settings was previously displaying.
+    public static let macOS27SettingsURLString = "x-apple.systempreferences:com.apple.preference.security?Privacy_AccessibilityApps"
     /// On macOS 14–26, `Privacy_Accessibility` opens System Settings > Privacy & Security > Accessibility.
-    public static let legacySettingsURLString = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+    public static let legacySettingsURLString = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
     /// Fallback root pane if direct sub-pane navigation is ever unsupported.
-    public static let privacySecurityRootURLString = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
+    public static let privacySecurityRootURLString = "x-apple.systempreferences:com.apple.preference.security"
     public static let privacySecurityRootURL = URL(string: privacySecurityRootURLString)!
 
     public static var currentMacOSMajorVersion: Int {
         ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+    }
+
+    public static func makeRequestIdentifier(sessionID: String = UUID().uuidString) -> String {
+        "\(identifierPrefix).\(sessionID)"
+    }
+
+    public static func isAccessibilityNotificationIdentifier(_ candidate: String) -> Bool {
+        candidate == identifierPrefix || candidate.hasPrefix("\(identifierPrefix).")
     }
 
     public static func settingsURLString(macOSMajorVersion: Int = currentMacOSMajorVersion) -> String {
@@ -37,16 +48,18 @@ public enum AccessibilityNotificationPolicy {
 
     public static func manualFallbackLines(macOSMajorVersion: Int = currentMacOSMajorVersion) -> [String] {
         [
-            "   Notifications are disabled for LetItCook. Open Accessibility settings manually:",
-            "     System Settings → Privacy & Security → Accessibility",
-            "   Or run in another terminal:",
-            "     open \"\(settingsURLString(macOSMajorVersion: macOSMajorVersion))\"",
+            "   Manual fallback:",
+            "     1. Open System Settings → Privacy & Security → Accessibility",
+            "     2. Enable LetItCook",
+            "     Or run in another terminal:",
+            "       open \"\(settingsURLString(macOSMajorVersion: macOSMajorVersion))\"",
         ]
     }
 
     public static let privacySecurityFallbackLines = [
-        "   Opened System Settings → Privacy & Security.",
-        "   Select Accessibility and switch on LetItCook.",
+        "   Manual fallback (direct Accessibility navigation unavailable):",
+        "     Opened System Settings → Privacy & Security.",
+        "     Select Accessibility and enable LetItCook.",
     ]
 
     public enum Authorization: String, Equatable, Sendable {
@@ -63,11 +76,12 @@ public enum AccessibilityNotificationPolicy {
         case showManualFallback
     }
 
+    /// Allows one fresh notification per `letitcook setup` invocation when Accessibility permission
+    /// is missing, preventing duplicates only within the same setup session.
     public static func decide(
         accessibilityGranted: Bool,
         authorization: Authorization,
-        sentInSession: Bool,
-        activeNotificationIDs: Set<String>
+        sentInSession: Bool
     ) -> Action {
         guard !accessibilityGranted else { return .skipAlreadyGranted }
         switch authorization {
@@ -76,10 +90,7 @@ public enum AccessibilityNotificationPolicy {
         case .denied:
             return .showManualFallback
         case .authorized:
-            if sentInSession || activeNotificationIDs.contains(identifier) {
-                return .skipDuplicate
-            }
-            return .sendNotification
+            return sentInSession ? .skipDuplicate : .sendNotification
         }
     }
 
@@ -90,7 +101,7 @@ public enum AccessibilityNotificationPolicy {
         actionIdentifier: String,
         defaultActionIdentifier: String
     ) -> Bool {
-        notificationIdentifier == identifier && actionIdentifier == defaultActionIdentifier
+        isAccessibilityNotificationIdentifier(notificationIdentifier) && actionIdentifier == defaultActionIdentifier
     }
 
     /// True when macOS LaunchServices launches LetItCook.app directly (no TTY, parent PID 1,
